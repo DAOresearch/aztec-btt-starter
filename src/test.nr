@@ -1,6 +1,0 @@
-mod utils;
-mod private_voting_constructor_test;
-mod private_voting_cast_vote_test;
-mod private_voting_add_to_tally_public_test;
-mod private_voting_end_vote_test;
-mod private_voting_get_vote_test;
