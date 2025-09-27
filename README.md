@@ -6,15 +6,10 @@
 
 # Aztec Starter
 
-## Sandbox
+## BTT
 
-This repo is meant to be a starting point for learning to write Aztec contracts and tests on the Aztec sandbox (local development environment). It includes an example contract, useful commands in `package.json` and helfpul scripts in `./scripts`.
+ADD A DESCRIPTION HERE AND UPDATE THE URLS BELOW
 
-You can find the **Easy Private Voting contract** in `./src/main.nr`. A simple integration test is in `./src/test/e2e/index.test.ts`.
-
-## Testnet
-
-If you are interested in trying out this repo with the testnet, try the [testnet branch](https://github.com/AztecProtocol/aztec-starter/tree/testnet). The testnet branch is more suitable for simple interactions with the testnet via script, or as a reference to see how to do something against a live, remote network. The `main` branch should be used for getting started with writing contracts and rapid, local testing.
 
 <div align="center">
 
@@ -31,6 +26,14 @@ If you are interested in trying out this repo with the testnet, try the [testnet
 ---
 
 ## 🚀 **Getting Started**
+
+### Quickstart
+
+```bash
+bun install && \
+bun compile && \ 
+bun run test
+```
 
 Use **Node.js version 22.15.0**.
 
@@ -59,32 +62,18 @@ aztec start --sandbox
 ## 📦 **Install Packages**
 
 ```bash
-yarn install
+bun install
 ```
 
 ---
 
 ## 🏗 **Compile**
 
-```bash
-aztec-nargo compile
-```
-
-or
 
 ```bash
-yarn compile
+bun compile
 ```
 
----
-
-## 🔧 **Codegen**
-
-Generate the **contract artifact JSON** and TypeScript interface:
-
-```bash
-yarn codegen
-```
 
 ---
 
