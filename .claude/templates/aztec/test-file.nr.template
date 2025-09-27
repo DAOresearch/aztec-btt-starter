@@ -1,0 +1,30 @@
+// BTT Tree Specification for {{CONTRACT_NAME}}::{{FUNCTION_NAME}}
+// =======================================================
+// {{CONTRACT_NAME}}::{{FUNCTION_NAME}}
+// {{FUNCTION_SUMMARY}}
+//
+{{#each tree_lines}}
+// {{this}}
+{{/each}}
+
+use crate::{{{CONTRACT_NAME}}, test::utils};
+{{#if needs_map_import}}
+use dep::aztec::protocol_types::storage::map::derive_storage_slot_in_map;
+{{/if}}
+
+{{#each sections}}
+// ============ {{this.title}} ============
+
+{{#each this.tests}}
+{{{this}}}
+
+{{/each}}
+{{/each}}
+
+// Variables:
+// - {{CONTRACT_NAME}}: PascalCase contract identifier from IR.
+// - {{FUNCTION_NAME}}: Function name as it appears in IR/tree.
+// - {{FUNCTION_SUMMARY}}: One-line description from IR docs.
+// - {{tree_lines}}: ASCII branch lines from `.tree` file.
+// - {{needs_map_import}}: Boolean flag to include map import.
+// - {{sections}}: Collection of section objects with `title` and rendered tests.

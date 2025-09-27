@@ -1,0 +1,35 @@
+{{#if is_revert}}
+#[test(should_fail_with = "{{ERROR_MESSAGE}}")] 
+unconstrained fn test_{{CONDITION_TOKEN}}_{{ACTION_TOKEN}}_reverts() {
+    // Branch: {{CONTRACT_NAME}}::{{FUNCTION_NAME}} -> {{BRANCH_PATH}}
+    let (mut env, {{contract_address_var}}{{#each setup_returns}}, {{this}}{{/each}}) = utils::setup();
+    {{#if needs_non_admin}}
+    let {{caller_var}} = env.create_light_account();
+    {{/if}}
+
+    // TODO: {{GUIDANCE_LINE_1}}
+    // TODO: Update should_fail_with once actual message confirmed (see error-message-discovery.md)
+}
+{{else}}
+#[test]
+unconstrained fn test_{{CONDITION_TOKEN}}_{{ACTION_TOKEN}}() {
+    // Branch: {{CONTRACT_NAME}}::{{FUNCTION_NAME}} -> {{BRANCH_PATH}}
+    let (mut env, {{contract_address_var}}{{#each setup_returns}}, {{this}}{{/each}}) = utils::setup();
+
+    // TODO: {{GUIDANCE_LINE_1}}
+    {{#if guidance_line_2}}
+    // TODO: {{GUIDANCE_LINE_2}}
+    {{/if}}
+}
+{{/if}}
+
+// Variables:
+// - {{is_revert}}: Boolean selecting revert vs success variant.
+// - {{ERROR_MESSAGE}}: Expected failure string (placeholder allowed).
+// - {{CONDITION_TOKEN}}, {{ACTION_TOKEN}}: snake_case tokens per naming rules.
+// - {{CONTRACT_NAME}}, {{FUNCTION_NAME}}: Identifiers for branch trace.
+// - {{BRANCH_PATH}}: "When ... -> It should ..." chain.
+// - {{contract_address_var}}: snake_case contract address variable from utils.
+// - {{setup_returns}}: Additional values returned by `utils::setup()` beyond contract address.
+// - {{needs_non_admin}}/{{caller_var}}: Emit additional caller when scenario requires non-admin user.
+// - {{GUIDANCE_LINE_X}}: TODO instructions derived from IR guidance.

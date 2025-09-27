@@ -1,0 +1,53 @@
+use dep::aztec::macros::aztec;
+
+#[aztec]
+pub contract {{CONTRACT_NAME}} {
+    use dep::aztec::{
+        {{#each internal_imports}}
+        {{this}},
+        {{/each}}
+    };
+
+    #[storage]
+    struct Storage<Context> {
+        {{#each storage_fields}}
+        {{name}}: {{type}}<{{params}}, Context>,
+        {{/each}}
+    }
+
+    {{#each functions}}
+    #[{{visibility}}]
+    {{#if is_initializer}}#[initializer]
+    {{/if}}
+    {{#if is_internal}}#[internal]
+    {{/if}}
+    {{#if is_private}}#[private]
+    {{/if}}
+    {{#if is_public}}#[public]
+    {{/if}}
+    {{#if is_utility}}#[utility]
+    {{/if}}
+    {{#if is_view}}#[view]
+    {{/if}}
+    fn {{name}}({{params}}){{#if returns}} -> {{returns}}{{/if}} {
+        // TODO: Implement {{name}}
+        // Description: {{description}}
+        {{#if test_guidance}}
+        // Test guidance:
+        {{#each test_guidance.happy_paths}}
+        // - Happy: {{this}}
+        {{/each}}
+        {{#each test_guidance.negative_paths}}
+        // - Negative: {{this}}
+        {{/each}}
+        {{/if}}
+    }
+
+    {{/each}}
+}
+
+// Variables:
+// - {{CONTRACT_NAME}}: PascalCase contract identifier.
+// - {{internal_imports}}: Required Aztec module imports.
+// - {{storage_fields}}: Entries containing `name`, `type`, `params` for storage layout.
+// - {{functions}}: Collection of functions with attribute flags, parameters, returns, and guidance.
