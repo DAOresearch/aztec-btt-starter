@@ -1,0 +1,13 @@
+{
+  "statusLine": {
+    "type": "command",
+    "command": "npx ccusage@latest statusline"
+  },
+  "hooks": {
+    "PostToolUse": [],
+    "Stop": []
+  },
+  "permissions": {
+    "defaultMode": "bypassPermissions"
+  }
+}
