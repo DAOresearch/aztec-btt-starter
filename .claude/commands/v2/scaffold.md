@@ -125,6 +125,67 @@ state.public:
 - [ ] Each test includes branch trace comment.
 - [ ] Map imports enabled when IR state effects involve maps.
 - [ ] Generated `utils.nr` aligns with constructor signature and account requirements.
+
+---
+
+## Post-Generation Validation {#validation}
+
+**When to use:** Immediately after all scaffolds generated, before reporting to user.
+
+**Critical Checks:**
+
+1. **Import Auto-Fix**
+   - Scan all generated test files for `TestEnvironment::` usage
+   - Pattern to detect: `TestEnvironment::new()` or similar direct instantiation
+   - If found and import missing, add after the `use crate::` line:
+     ```noir
+     use dep::aztec::test::helpers::test_environment::TestEnvironment;
+     ```
+   - This fixes the most common compilation error
+
+2. **Compilation Validation**
+   - Run: `bun run test` or equivalent
+   - Capture output for analysis
+   - Expected: Compilation succeeds, tests fail due to TODO/assertions
+   - Unexpected: "Could not resolve" errors → auto-fix and retry
+
+3. **Pattern Verification**
+   - Check variable naming: `env` (not `mut env`), `contract_address` (not dynamic names)
+   - Verify consistent usage across all test files
+   - Warn if deviations found (non-blocking)
+
+**Auto-Fix Algorithm:**
+```
+for each test_file in generated_tests:
+    if "TestEnvironment::" in content:
+        if "use dep::aztec::test::helpers::test_environment::TestEnvironment" not in content:
+            insert import after "use crate::" block
+            log "Auto-fixed missing TestEnvironment import in {test_file}"
+```
+
+**Validation Pipeline:**
+```
+Generate Scaffolds
+    ↓
+Scan for TestEnvironment usage
+    ↓
+Auto-fix missing imports
+    ↓
+Run compilation check
+    ↓
+Report status (✓ success, ⚠️ warnings, ❌ errors)
+```
+
+**Error Handling:**
+- Import error → Auto-fix → Re-validate → Report
+- Syntax error → Report with details → Offer manual fix
+- Pattern warning → Report → Continue (non-blocking)
+
+**Validation:**
+- [ ] All files compile without syntax errors
+- [ ] No "Could not resolve" errors remain
+- [ ] Tests fail explicitly (TODO/assert), not from missing imports
+- [ ] User informed of any auto-fixes applied
 </generation_rules>
 
 <scaffolding_templates>
@@ -167,11 +228,15 @@ use crate::{{{CONTRACT_NAME}}, test::utils};
 {{#if needs_map_import}}
 use dep::aztec::protocol_types::storage::map::derive_storage_slot_in_map;
 {{/if}}
+{{#if uses_test_environment_directly}}
+use dep::aztec::test::helpers::test_environment::TestEnvironment;
+{{/if}}
 ```
 
 **Rules:**
 - Always import the contract and `test::utils` module together.
 - Include map import only when at least one test reads map storage.
+- Include TestEnvironment import when test creates it directly (not via utils::setup()).
 
 ---
 
@@ -182,11 +247,18 @@ use dep::aztec::protocol_types::storage::map::derive_storage_slot_in_map;
 #[test]
 unconstrained fn test_{{CONDITION_TOKEN}}_{{ACTION_TOKEN}}() {
     // Branch: {{CONTRACT_NAME}}::{{FUNCTION_NAME}} -> {{BRANCH_PATH}}
-    let (mut env, {{contract_address_var}}{{#each setup_returns}}, {{this}}{{/each}}) = utils::setup();
+    let (env, contract_address{{#each setup_returns}}, {{this}}{{/each}}) = utils::setup();
 
     // TODO: {{GUIDANCE_LINE_1}}
+    {{#if guidance_line_2}}
+    // TODO: {{GUIDANCE_LINE_2}}
+    {{/if}}
 }
 ```
+
+**Changes from original**:
+- Removed `mut` from `env` (consistency with codebase patterns)
+- Standardized to `contract_address` (not dynamic {{contract_address_var}})
 
 ---
 
@@ -197,12 +269,16 @@ unconstrained fn test_{{CONDITION_TOKEN}}_{{ACTION_TOKEN}}() {
 #[test(should_fail_with = "{{ERROR_MESSAGE}}")]
 unconstrained fn test_{{CONDITION_TOKEN}}_{{ACTION_TOKEN}}_reverts() {
     // Branch: {{CONTRACT_NAME}}::{{FUNCTION_NAME}} -> {{BRANCH_PATH}}
-    let (mut env, {{contract_address_var}}{{#each setup_returns}}, {{this}}{{/each}}) = utils::setup();
+    let (env, contract_address{{#each setup_returns}}, {{this}}{{/each}}) = utils::setup();
 
     // TODO: {{GUIDANCE_LINE_1}}
     // TODO: Update should_fail_with once actual message confirmed
 }
 ```
+
+**Changes from original**:
+- Removed `mut` from `env`
+- Standardized to `contract_address`
 </scaffolding_templates>
 
 <btt_tree_rules>
@@ -397,10 +473,21 @@ Generate complete Aztec Noir contract and test scaffolds from the IR specificati
    - Include placeholder error messages for revert tests
 
 6. **Validate output**:
+   - Scan all generated test files for `TestEnvironment::` usage
+   - For each file with `TestEnvironment::` not via `utils::setup()`, add import:
+     ```noir
+     use dep::aztec::test::helpers::test_environment::TestEnvironment;
+     ```
    - Verify all files use ASCII-only characters (no Unicode in trees/comments)
    - Check that imports are complete and correct
    - Ensure function signatures match IR exactly
    - Confirm TODO comments reference specific guidance
+
+7. **Run compilation check**:
+   - Execute: `bun run test` or equivalent test command
+   - Expected: Files compile successfully
+   - Expected: Tests fail due to TODOs (not import/syntax errors)
+   - Report validation status to user
 
 **Use parallel tool execution**: Read all necessary files (IR spec, existing contract, existing tests, rule files) simultaneously for optimal performance.
 
@@ -782,6 +869,7 @@ This example shows:
 
 After executing this command successfully:
 
+### Generation Complete
 - [ ] BTT tree file exists with ASCII-only branches matching IR guidance
 - [ ] Contract scaffold (if generated) compiles with proper Aztec syntax
 - [ ] Test utils include all necessary accounts from IR roles
@@ -789,7 +877,16 @@ After executing this command successfully:
 - [ ] All imports are complete and correct
 - [ ] No Unicode characters in generated files
 - [ ] Placeholder error messages marked with PLACEHOLDER prefix
+
+### Validation Passed
+- [ ] **Compilation Check**: All generated files compile without syntax errors
+- [ ] **Import Validation**: No "Could not resolve" errors
+- [ ] **Pattern Consistency**: Variable names follow codebase conventions
+- [ ] **Test Behavior**: Tests fail with TODOs (not import/syntax errors)
+
+### User Experience
 - [ ] User receives clear summary of what was generated/skipped
+- [ ] Validation status reported (compilation success, any auto-fixes applied)
 - [ ] Generated files are ready for `/v2:implement` command
 
 ## Important Notes

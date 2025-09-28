@@ -4,6 +4,9 @@ argument-hint: [--source-contract <nr-path>] [--interactive] [--output <path>]
 allowed-tools: Read, Write, Edit, Grep, Glob
 ---
 
+
+ULTRATHINK Mode
+
 You are implementing the blueprint command for IR-driven Aztec Noir development. Your task is to create or update a blueprint - the collaborative design document that captures contract behavior, flows, and IR specification before any code generation.
 
 <context>
@@ -103,7 +106,7 @@ The blueprint template contains these sections:
 - Narrative walkthroughs with triggers, steps, artifacts
 
 ## 4. Sequence Diagrams
-- Mermaid diagrams for key flows
+- Mermaid diagrams for key flows (embedded as code blocks for rendering)
 
 ## 5. Test Planning (MANDATORY)
 - Coverage matrix (unit, integration, fuzz, security)
@@ -117,7 +120,7 @@ The blueprint template contains these sections:
 <current_project_state>
 {Will be populated when command executes - scan for:
 - Existing blueprint files (*.blueprint.md)
-- Existing contracts (src/main.nr, src/contracts/*.nr)
+- Existing contracts (src/main.nr, src/*.nr)
 - Existing YAML specs (*.aztec-spec.yaml)
 - Project structure}
 </current_project_state>
@@ -130,9 +133,10 @@ Create or update a blueprint - the collaborative design document where you and t
 **Why this matters**: Blueprint is the single source of truth for contract design. It captures behavioral intent, privacy domains, roles, and flows without implementation details. The YAML section (Section 2) becomes the machine-readable IR that `/scaffold` consumes.
 
 **Expected output**:
-- Blueprint markdown file with all sections filled
-- YAML specification extracted to separate `.aztec-spec.yaml` file
-- Both files colocated and ready for next steps
+- Blueprint markdown file with all sections filled (co-located with contract)
+- YAML specification extracted to separate `.aztec-spec.yaml` file (co-located with contract)
+- Mermaid diagrams embedded in blueprint markdown for visualization
+- All files ready for next steps
 
 **Key principle**: Blueprint is collaborative - AI generates initial content, user reviews and refines, AI updates. Use `[NEEDS CLARIFICATION: ...]` markers for unknowns.
 
@@ -171,7 +175,7 @@ Create or update a blueprint - the collaborative design document where you and t
 1. **Scan project state**:
    - Check for existing blueprints
    - Check for existing contracts
-   - Determine output location
+   - Determine output location (co-locate with contract source or where it will be)
 
 2. **Start conversation**:
    ```
@@ -192,7 +196,7 @@ Create or update a blueprint - the collaborative design document where you and t
      - Add state from user input
      - Add test_guidance for each function
    - Section 3: Generate flows from function relationships
-   - Section 4: Create placeholder Mermaid diagrams
+   - Section 4: Create Mermaid diagrams in code blocks for rendering (also included in YAML if present)
    - Section 5: Draft test coverage matrix
 
 4. **Mark uncertainties**:
@@ -208,7 +212,7 @@ Create or update a blueprint - the collaborative design document where you and t
 
 1. **Scan project state**:
    - Locate source contract
-   - Check for existing blueprint
+   - Check for existing blueprint in same directory as contract
 
 2. **Parse contract source**:
    - Extract contract name from `pub contract X`
@@ -226,7 +230,7 @@ Create or update a blueprint - the collaborative design document where you and t
      - State from storage struct
      - Infer test_guidance from function names (deposit → "valid deposit updates state")
    - Section 3: Generate flows from function call patterns
-   - Section 4: Create Mermaid diagrams for public→private transitions
+   - Section 4: Create Mermaid diagrams for public→private transitions in code blocks for rendering
    - Section 5: Generate test matrix covering all functions
 
 4. **Mark extraction limits**:
@@ -273,13 +277,13 @@ Create or update a blueprint - the collaborative design document where you and t
 
 3. **Write separate file**:
    - Filename: `<ContractName>.aztec-spec.yaml`
-   - Location: Same directory as blueprint
+   - Location: Same directory as blueprint (co-located with contract)
    - Content: Extracted YAML with header comment
 
 4. **Report**:
-   - "✓ Blueprint: docs/MyContract.blueprint.md"
-   - "✓ IR Spec: docs/MyContract.aztec-spec.yaml"
-   - "→ Next: /scaffold docs/MyContract.aztec-spec.yaml"
+   - "✓ Blueprint: src/MyContract.blueprint.md" (or wherever contract is)
+   - "✓ IR Spec: src/MyContract.aztec-spec.yaml" (co-located)
+   - "→ Next: /v2:scaffold src/MyContract.aztec-spec.yaml"
 
 **Use parallel tool execution**: Read contract source and existing blueprints simultaneously for optimal performance.
 
@@ -314,7 +318,7 @@ User: "Valid vote increments tally, double voting should fail, only admin can en
 </conversation>
 
 <generated_blueprint>
-File: docs/PrivateVoting.blueprint.md
+File: src/PrivateVoting.blueprint.md
 
 ## 0. Contract Documentation
 ### Summary & Motivation
@@ -402,7 +406,7 @@ functions:
 </generated_blueprint>
 
 <extracted_yaml>
-File: docs/PrivateVoting.aztec-spec.yaml
+File: src/PrivateVoting.aztec-spec.yaml
 
 # Auto-generated from PrivateVoting.blueprint.md
 # Source: Section 2 (YAML Specification)
@@ -415,8 +419,8 @@ metadata:
 </extracted_yaml>
 
 <ai_response>
-✓ Created blueprint: docs/PrivateVoting.blueprint.md
-✓ Extracted IR spec: docs/PrivateVoting.aztec-spec.yaml
+✓ Created blueprint: src/PrivateVoting.blueprint.md
+✓ Extracted IR spec: src/PrivateVoting.aztec-spec.yaml
 
 Sections completed:
 - Contract documentation
@@ -427,7 +431,7 @@ Sections completed:
 
 Next steps:
 → Review blueprint and refine any [NEEDS CLARIFICATION] sections
-→ Run: /scaffold docs/PrivateVoting.aztec-spec.yaml
+→ Run: /v2:scaffold src/PrivateVoting.aztec-spec.yaml
 </ai_response>
 
 <reasoning>
@@ -484,7 +488,7 @@ pub contract PrivateVoting {
 </contract_source>
 
 <generated_blueprint>
-File: docs/PrivateVoting.blueprint.md
+File: src/PrivateVoting.blueprint.md
 
 ## 0. Contract Documentation
 ### Summary & Motivation
@@ -567,8 +571,8 @@ functions:
 
 <ai_response>
 ✓ Extracted blueprint from src/main.nr
-✓ Created: docs/PrivateVoting.blueprint.md
-✓ Extracted IR spec: docs/PrivateVoting.aztec-spec.yaml
+✓ Created: src/PrivateVoting.blueprint.md
+✓ Extracted IR spec: src/PrivateVoting.aztec-spec.yaml
 
 Extracted:
 - 1 contract (PrivateVoting)
@@ -644,8 +648,8 @@ Same structure as example 2, but with:
 
 <ai_response>
 ✓ Extracted and refined blueprint
-✓ Updated: docs/PrivateVoting.blueprint.md
-✓ Extracted IR spec: docs/PrivateVoting.aztec-spec.yaml
+✓ Updated: src/PrivateVoting.blueprint.md
+✓ Extracted IR spec: src/PrivateVoting.aztec-spec.yaml
 
 All clarifications resolved:
 - Purpose and motivation documented
@@ -654,7 +658,7 @@ All clarifications resolved:
 - Error messages documented
 
 Blueprint is ready for scaffolding:
-→ /scaffold docs/PrivateVoting.aztec-spec.yaml
+→ /v2:scaffold src/PrivateVoting.aztec-spec.yaml
 </ai_response>
 
 <reasoning>
@@ -670,15 +674,15 @@ Hybrid mode best of both:
 <scenario>Update mode - refining existing blueprint</scenario>
 
 <existing_blueprint>
-File: docs/PrivateVoting.blueprint.md (already exists with [NEEDS CLARIFICATION] markers)
+File: src/PrivateVoting.blueprint.md (already exists with [NEEDS CLARIFICATION] markers)
 </existing_blueprint>
 
 <user_command>
-/blueprint --output docs/PrivateVoting.blueprint.md --interactive
+/blueprint --source-contract src/PrivateVoting.nr --interactive
 </user_command>
 
 <ai_process>
-AI: "I found an existing blueprint at docs/PrivateVoting.blueprint.md with some clarifications needed:
+AI: "I found an existing blueprint at src/PrivateVoting.blueprint.md with some clarifications needed:
 
 1. Section 0: [NEEDS CLARIFICATION: Add security considerations]
 2. Section 2: cast_vote function - [NEEDS CLARIFICATION: What prevents double voting?]
@@ -704,8 +708,8 @@ Original blueprint with:
 </updated_blueprint>
 
 <ai_response>
-✓ Updated blueprint: docs/PrivateVoting.blueprint.md
-✓ Refreshed IR spec: docs/PrivateVoting.aztec-spec.yaml
+✓ Updated blueprint: src/PrivateVoting.blueprint.md
+✓ Refreshed IR spec: src/PrivateVoting.aztec-spec.yaml
 
 Resolved clarifications:
 - Security considerations added (admin key, vote manipulation, DoS)
@@ -713,7 +717,7 @@ Resolved clarifications:
 - Fuzz bounds specified (candidate ID 0-1000, iterations 1000)
 
 Blueprint now complete. Ready for:
-→ /scaffold docs/PrivateVoting.aztec-spec.yaml
+→ /v2:scaffold src/PrivateVoting.aztec-spec.yaml
 </ai_response>
 
 <reasoning>
