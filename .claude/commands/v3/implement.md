@@ -4,414 +4,353 @@ argument-hint: [function-names]
 allowed-tools: Read, Edit, Glob, Grep, Bash
 ---
 
-You are implementing the V2 implement command for IR-driven Aztec Noir development. Your task is to fill TODO markers in scaffolded contract and test files with deterministic, pattern-driven implementations.
+ULTRATHINK Mode
 
-<context>
+You are implementing the V3 implement command for IR-driven Aztec Noir development. Your task is to fill TODO markers in scaffolded contract and test files with deterministic, pattern-driven implementations.
+
+# Reference Documentation (Context at Top)
+
 <implementation_patterns>
-# Implementation Patterns
+**Canonical Implementation Patterns**: Read the complete pattern library from:
+`~/.claude/memory/IMPLEMENTATION_PATTERNS.md`
 
-Authoritative patterns for filling TODOs in Aztec Noir contract test scaffolds.
+**Key Reference**: This file defines 8 tested patterns for common Aztec Noir test implementations, error message discovery strategies, and naming conventions.
 
----
+**When to use**: Quote relevant patterns from the memory file when filling TODOs.
 
-## Shared Setup Helper {#shared-setup}
+## Pattern Categories (from memory file):
 
-**When to use:** Initialize tests with a fresh `TestEnvironment`, create any prerequisite accounts, and deploy the contract under test using constructor inputs derived from IR metadata.
+1. **Test Setup**: TestEnvironment initialization, account creation, contract deployment
+2. **Storage Access**: Public field reads, Map slot derivation, storage writes
+3. **Function Calls**: Private function calls, public function calls, internal calls
+4. **Assertions**: Storage verification, value comparisons, event checks
+5. **Revert Tests**: Negative path testing with should_fail_with
+6. **Multi-Account**: Multiple caller scenarios, role-based testing
 
-**Correct Example:**
+**When to use**: Match TODO context to pattern category, apply corresponding code template.
+
+## Pattern 1: Shared Setup Helper
+
+**Context**: Initialize TestEnvironment, create accounts, deploy contract
+
+**Template**:
 ```noir
 use dep::aztec::{
-    protocol_types::address::AztecAddress, test::helpers::test_environment::TestEnvironment,
+    protocol_types::address::AztecAddress,
+    test::helpers::test_environment::TestEnvironment,
 };
+use crate::{{ContractName}};
 
-use crate::TokenContract;
-
-pub unconstrained fn setup() -> (TestEnvironment, AztecAddress, AztecAddress, AztecAddress) {
+pub unconstrained fn setup() -> (TestEnvironment, AztecAddress, {{additional_accounts}}) {
     let mut env = TestEnvironment::new();
 
-    let admin = env.create_light_account();
-    let treasury = env.create_light_account();
+    {{#each accounts}}
+    let {{name}} = env.create_light_account();
+    {{/each}}
 
-    let initializer_call_interface =
-        TokenContract::interface().constructor(admin, treasury, Field::from(1_000_000));
-    let token_contract_address = env
-        .deploy("TokenContract")
-        .with_public_initializer(admin, initializer_call_interface);
+    let initializer_call = {{ContractName}}::interface().constructor({{args}});
+    let contract_address = env
+        .deploy("{{ContractName}}")
+        .with_public_initializer({{caller}}, initializer_call);
 
-    (env, token_contract_address, admin, treasury)
+    (env, contract_address, {{account_list}})
 }
 ```
 
-**Validation:**
-- Uses `TestEnvironment::new()` and `env.create_light_account()`
-- Configures initializer call interface with actual constructor signature
-- Deploys via `env.deploy()` chained with `.with_public_initializer()`
-- Returns tuple: (environment, contract_address, ...actors)
+## Pattern 2: Storage Read (Public Field)
 
----
+**Context**: TODO says "read storage field" or "verify field value"
 
-## Storage Read (Public Field) {#storage-public-field}
-
-**Correct Example:**
+**Template**:
 ```noir
-env.public_context_at(voting_contract_address, |context| {
-    let vote_ended = context.storage_read(PrivateVoting::storage_layout().vote_ended.slot);
-    assert_eq(vote_ended, true);
+env.public_context_at(contract_address, |context| {
+    let value = context.storage_read({{ContractName}}::storage_layout().{{field_name}}.slot);
+    assert_eq(value, {{expected}});
 });
 ```
 
-**Validation:**
-- Uses `Contract::storage_layout().field.slot` access
-- Wraps read inside `env.public_context_at(contract_address, |context| { ... })`
-- Performs explicit assertion (`assert_eq`, `assert`)
+## Pattern 3: Storage Read (Map)
 
----
+**Context**: TODO says "read map value" or "verify tally/balance"
 
-## Storage Read (Map) {#storage-map}
-
-**Correct Example:**
+**Template**:
 ```noir
 use dep::aztec::protocol_types::storage::map::derive_storage_slot_in_map;
 
-env.public_context_at(voting_contract_address, |context| {
+env.public_context_at(contract_address, |context| {
     let slot = derive_storage_slot_in_map(
-        PrivateVoting::storage_layout().tally.slot,
-        candidate,
+        {{ContractName}}::storage_layout().{{map_name}}.slot,
+        {{key}},
     );
-    let vote_count = context.storage_read(slot);
-    assert_eq(vote_count, 2);
+    let value = context.storage_read(slot);
+    assert_eq(value, {{expected}});
 });
 ```
 
-**Validation:**
-- Imports `derive_storage_slot_in_map`
-- Computes slot combining map base slot and key
-- Reads derived slot and asserts value
+## Pattern 4: Public Function Call
 
----
+**Context**: TODO says "call public function"
 
-## Public Function Call {#call-public}
-
-**Correct Example:**
+**Template**:
 ```noir
-env.call_public(admin, PrivateVoting::at(voting_contract_address).end_vote());
+env.call_public({{caller}}, {{ContractName}}::at(contract_address).{{function_name}}({{args}}));
 ```
 
-**Validation:**
-- Uses `env.call_public(caller, Contract::at(address).function(args))`
-- Supplies correct caller (often admin from setup)
-- Routes through `env`, not static calls
+## Pattern 5: Private Function Call
 
----
+**Context**: TODO says "call private function"
 
-## Private Function Call {#call-private}
-
-**Correct Example:**
+**Template**:
 ```noir
-let voter = env.create_light_account();
-env.call_private(voter, PrivateVoting::at(voting_contract_address).cast_vote(candidate));
+env.call_private({{caller}}, {{ContractName}}::at(contract_address).{{function_name}}({{args}}));
 ```
 
-**Validation:**
-- Uses `env.call_private` with caller from TestEnvironment
-- Avoids `call_public` for private functions
-- Allocates separate accounts for distinct callers
+## Pattern 6: Revert Test
 
----
+**Context**: Test has should_fail_with attribute, TODO says "should fail" or "should revert"
 
-## Multi-Account Scenario {#multi-account}
-
-**Correct Example:**
+**Template**:
 ```noir
-let (mut env, voting_contract_address, _) = utils::setup();
-let alice = env.create_light_account();
-let bob = env.create_light_account();
+#[test(should_fail_with = "{{error_message}}")]
+unconstrained fn test_{{scenario}}_reverts() {
+    let (env, contract_address, {{accounts}}) = utils::setup();
+    let {{non_privileged_account}} = env.create_light_account();
 
-let candidate = 101;
-env.call_private(alice, PrivateVoting::at(voting_contract_address).cast_vote(candidate));
-env.call_private(bob, PrivateVoting::at(voting_contract_address).cast_vote(candidate));
-```
-
-**Validation:**
-- Creates each participant through `env.create_light_account()`
-- Reuses admin from setup when privileged access required
-- Does not reuse same account when distinct actors expected
-
----
-
-## Revert Test Pattern {#revert-tests}
-
-**Correct Example:**
-```noir
-#[test(should_fail_with = "Only admin can end votes")]
-unconstrained fn test_non_admin_caller_reverts() {
-    let (mut env, voting_contract_address, _) = utils::setup();
-    let alice = env.create_light_account();
-
-    env.call_public(alice, PrivateVoting::at(voting_contract_address).end_vote());
+    // Call that should fail
+    env.call_{{public|private}}({{non_privileged_account}}, {{ContractName}}::at(contract_address).{{function}}({{args}}));
 }
 ```
 
-**Validation:**
-- Uses `#[test(should_fail_with = "...")]` attribute
-- Body does not include assertions after failing call
-- Error message sourced via error-message-discovery strategies
+## Pattern 7: Nullifier Collision Test
 
----
+**Context**: TODO mentions "double vote", "double spend", or "duplicate nullifier"
 
-## Variable Mutability {#variable-mutability}
-
-**Correct Example:**
+**Template**:
 ```noir
-let (mut env, voting_contract_address, admin) = utils::setup();
-env.call_public(admin, PrivateVoting::at(voting_contract_address).end_vote());
+#[test(should_fail_with = "already exists")]
+unconstrained fn test_duplicate_{{action}}_reverts() {
+    let (env, contract_address, {{accounts}}) = utils::setup();
+    let {{actor}} = env.create_light_account();
+
+    // First call (should succeed)
+    env.call_private({{actor}}, {{ContractName}}::at(contract_address).{{function}}({{args}}));
+
+    // Second call with same actor (should fail - nullifier collision)
+    env.call_private({{actor}}, {{ContractName}}::at(contract_address).{{function}}({{args}}));
+}
 ```
 
-**Validation:**
-- Bind `env` as `mut` when calling TestEnvironment methods
-- Immutable `env` only when no method calls made
+## Pattern 8: Multi-Account Scenario
 
----
+**Context**: TODO mentions "multiple users", "different callers", or "multiple {{role}}s"
 
-## Nullifier Enforcement {#nullifier}
-
-**Correct Example:**
+**Template**:
 ```noir
-let (mut env, voting_contract_address, _) = utils::setup();
-let voter = env.create_light_account();
-let candidate = 101;
+let (env, contract_address, {{accounts}}) = utils::setup();
+{{#each additional_actors}}
+let {{name}} = env.create_light_account();
+{{/each}}
 
-env.call_private(voter, PrivateVoting::at(voting_contract_address).cast_vote(candidate));
-env.call_private(voter, PrivateVoting::at(voting_contract_address).cast_vote(candidate));
+// Multiple calls from different accounts
+{{#each calls}}
+env.call_{{visibility}}({{caller}}, {{ContractName}}::at(contract_address).{{function}}({{args}}));
+{{/each}}
+
+// Verify aggregate state
+{{verification}}
 ```
-
-**Validation:**
-- Executes same private call twice to trigger nullifier collision
-- Relies on `should_fail_with` attribute, not manual try/catch
 </implementation_patterns>
 
-<test_naming_conventions>
-# Test Naming Conventions
-
-## Contract Address Variable {#contract-address-vars}
-
-**Rule:** Convert PascalCase contract name to snake_case and append `_contract_address`.
-
-**Correct:** `private_voting_contract_address`
-**Wrong:** `contract`, `addr`
-
----
-
-## Test Function Names {#function-naming}
-
-**Pattern:** `test_{condition}_{action}[_reverts]`
-
-**Correct:** `test_admin_is_set_initializes_admin_address`
-**Wrong:** `constructor_initializes_admin`
-
-**Validation:**
-- Condition/action tokens in snake_case, stripped of filler words
-- Append `_reverts` for failure cases
-
----
-
-## Account Variables {#account-names}
-
-**Guidelines:**
-- Use role-based snake_case (`admin`, `voter_one`, `treasury`)
-- Avoid numeric-only or generic names (`address1`)
-
----
-
-## Branch Tokenization Algorithm {#tokenization}
-
-**Steps:**
-1. Split branch path into condition/outcome segments
-2. Remove leading phrases (`When`, `It should`)
-3. Lowercase and replace spaces/punctuation with underscores
-4. Trim filler verbs where clarity remains
-
-**Example:**
-```
-When voter has already voted -> It should revert with nullifier collision
-→ voter_has_already_voted / revert_with_nullifier_collision
-→ test_voter_has_already_voted_revert_with_nullifier_collision_reverts
-```
-</test_naming_conventions>
-
 <error_message_discovery>
-# Error Message Discovery
+**Finding Correct Error Messages for Revert Tests**
 
-Procedures for determining accurate `should_fail_with` strings in revert tests.
+## Strategy 1: Parse Contract Source
 
----
+**When**: First attempt for explicit `assert` statements
 
-## Strategy 1: Parse Contract Source {#contract-source}
+**Process**:
+1. Read contract source (src/main.nr)
+2. Find function with TODO
+3. Locate `assert(condition, "MESSAGE")` statements
+4. Use exact string literal in should_fail_with
 
-**When to use:** First attempt when failure originates from explicit `assert`.
+**Example**:
+```noir
+// Contract source:
+assert(caller == storage.admin.read(), "Only admin can end votes");
 
-**Steps:**
-1. Locate `assert(condition, "MESSAGE")` statements in relevant function
-2. Copy string literal exactly (respect case/punctuation)
-3. Use that string in test attribute
+// Test attribute:
+#[test(should_fail_with = "Only admin can end votes")]
+```
 
----
+## Strategy 2: Framework Error Table
 
-## Strategy 2: Reference Framework Errors {#framework-errors}
+**Common Aztec Framework Errors**:
+| Scenario | Error Message |
+|----------|--------------|
+| Nullifier collision | `"already exists"` |
+| Initializer re-entry | `"Attempted to emit duplicate nullifier"` |
+| Invalid caller | `"Invalid caller"` |
+| Unauthorized access | `"Unauthorized"` |
 
-**Common Messages:**
-| Scenario | Message |
-|----------|---------|
-| Nullifier collision | "already exists" |
-| `#[initializer]` re-entry | "Attempted to emit duplicate nullifier" |
-| Invalid caller | "Invalid caller" |
+## Strategy 3: Placeholder + Test Run
 
----
+**When**: Error message cannot be determined from source or table
 
-## Strategy 3: Placeholder + Test Run {#placeholder-workflow}
-
-**When to use:** Fallback when message cannot be sourced from code or docs.
-
-**Procedure:**
-1. Set attribute to `"PLACEHOLDER_UPDATE_AFTER_RUNNING"`
-2. Add TODO comment instructing developer to run tests
-3. Execute test suite; read failure output
-4. Replace placeholder and re-run
-
----
-
-## Priority Ordering {#priority}
-
-1. Parse contract source
-2. Check framework error table
-3. Use placeholder discovery
+**Process**:
+1. Use placeholder: `should_fail_with = "PLACEHOLDER_UPDATE_AFTER_RUNNING"`
+2. Add TODO comment: `// TODO: Update should_fail_with after running test to see actual error`
+3. Test will fail with actual message visible in output
+4. User updates placeholder with actual message
 </error_message_discovery>
 
-<current_project_state>
-{Will be populated when command executes - scan for:
-- What scaffold files exist with TODOs?
-- What is the contract source for context (storage, functions, asserts)?
-- Which tests need implementation?
-- Are there any manual edits to preserve?}
-</current_project_state>
-</context>
+<test_naming_conventions>
+**Standardized Naming for Variables and Functions**
 
-## Your Task
+## Contract Address Variable
+
+**Rule**: snake_case contract name + `_contract_address`
+
+**Examples**:
+- `PrivateVoting` → `private_voting_contract_address`
+- `TokenContract` → `token_contract_address`
+
+## Test Function Names
+
+**Pattern**: `test_{condition}_{action}[_reverts]`
+
+**Examples**:
+- `test_valid_admin_initializes_contract`
+- `test_non_admin_caller_reverts`
+- `test_double_vote_fails_reverts`
+
+## Account Variables
+
+**Guidelines**:
+- Use role-based names: `admin`, `voter`, `treasury`
+- For multiple: `voter_one`, `voter_two`
+- For non-privileged: `alice`, `bob`, `charlie`
+</test_naming_conventions>
+
+---
+
+# Your Task
 
 Fill TODO markers in scaffolded Aztec Noir files with pattern-driven implementations.
 
-**Target functions**: $ARGUMENTS (or all if empty)
+**Target**: $ARGUMENTS (specific function names, or all if empty)
 
-**Why this matters**: Deterministic pattern-based implementation ensures consistent, correct code that follows Aztec best practices. Manual TODOs guide developers on remaining work while automated patterns handle repetitive boilerplate.
+**Output**:
+- Test TODOs filled with pattern implementations
+- Revert tests updated with correct error messages
+- Contract TODOs filled (if present)
+- All code compiles and tests run correctly
+- Remaining unsupported TODOs flagged with comments
 
-**Expected output**:
-- Test TODOs filled with appropriate pattern implementations (storage reads, function calls, assertions)
-- Revert tests updated with correct error messages (from contract source or framework)
-- Contract TODOs filled if contract has TODO markers
-- All code compiles and follows Aztec patterns
-- Remaining unsupported TODOs flagged with explanatory comments
+---
 
-## Process
+# Execution Process
 
-**First, analyze the context by scanning project state**:
+## Step 0: Context Loading
 
-1. **Discover scaffolded files with TODOs**:
-   - Scan `src/test/` for all `*_test.nr` files
-   - Scan `src/main.nr` for contract TODOs
-   - Identify which functions need implementation (filter by $ARGUMENTS if provided)
+**Actions**:
+1. Read implementation patterns (from this file)
+2. Read error discovery strategies (from this file)
+3. Read test naming conventions (from this file)
+4. Identify target functions from $ARGUMENTS (or all if empty)
 
-2. **Analyze contract for context**:
-   - Read `src/main.nr` to extract:
-     - Function signatures and attributes (#[public], #[private], etc.)
-     - Storage layout (fields, types, maps)
-     - Assert strings for error messages
-   - Map storage fields to access patterns (public field vs map slot)
+**Reflection**:
+- ✓ Patterns loaded?
+- ✓ Target functions identified?
 
-3. **Quote relevant patterns**:
-   - For each TODO, identify its branch context (from preceding comment)
-   - Quote the applicable pattern from implementation_patterns
-   - Quote error discovery strategy if it's a revert test
+---
 
-**Then, implement TODOs systematically**:
+## Step 1: Discover Scaffolded Files
 
-1. **Scan for TODO markers**:
-   - Find all `// TODO:` lines in target files
-   - Capture branch metadata from preceding `// Branch:` comments
-   - Group TODOs by test function for batch processing
+**Actions**:
+1. Scan `src/test/` for all `*_test.nr` files
+2. Scan `src/main.nr` for contract TODOs
+3. Filter by $ARGUMENTS if provided (only implement specified functions)
+4. List all TODO markers found
 
-2. **Pattern matching for each TODO**:
-   - Analyze TODO guidance text and branch context
-   - Determine which pattern applies:
-     - Storage reads? → Check if public field or map
-     - Function calls? → Check if public or private
-     - Multiple actors? → Multi-account pattern
-     - Revert test? → Apply revert pattern + error discovery
-     - Nullifier test? → Duplicate call pattern
-   - Select appropriate pattern implementation
+**Reflection**:
+- ✓ Test files discovered?
+- ✓ TODO count: {{count}}?
+- ✓ Filtered to target functions?
 
-3. **Generate implementations**:
-   - Render pattern code with correct variable names (from naming conventions)
-   - For storage reads: Use correct contract name and field from contract source
-   - For function calls: Use correct caller and contract address variable
-   - For revert tests: Apply error discovery priority (contract source → framework → placeholder)
-   - Maintain proper indentation and formatting
+---
 
-4. **Handle edge cases**:
-   - If pattern doesn't match TODO guidance → Leave TODO with comment: `// TODO: Pattern not supported - implement manually`
-   - If error message unknown → Use placeholder `"PLACEHOLDER_UPDATE_AFTER_RUNNING"` with instructional comment
-   - If TODO already implemented (no marker) → Skip to preserve manual edits
+## Step 2: Analyze Contract Context
 
-5. **Validate implementations**:
-   - Ensure all variable names follow conventions
-   - Check that `env` is `mut` when needed
-   - Verify imports are present (map imports for map reads)
-   - Confirm contract/function names match actual source
+**Actions**:
+1. Read `src/main.nr` contract source
+2. Extract:
+   - Contract name
+   - Storage layout (fields, types, maps)
+   - Function signatures
+   - Assert strings (for error messages)
+   - Attributes (#[public], #[private])
+3. Map storage fields to access patterns:
+   - Public field → Pattern 2
+   - Map → Pattern 3
 
-6. **Compile check**:
-   - Run `bun run compile` to verify syntax
-   - Report any compilation errors with specific file/line
-   - If errors occur, fix and re-compile
+**Reflection**:
+- ✓ Contract name: {{name}}?
+- ✓ Storage fields: {{count}}?
+- ✓ Assert strings: {{count}}?
 
-**Use parallel tool execution**: Read all test files and contract source simultaneously for optimal performance.
+---
 
-<examples>
-<example index="1">
-<scenario>Implement storage read test (public field)</scenario>
+## Step 3: Quote Relevant Patterns
 
-<scaffolded_test>
-File: src/test/constructor_test.nr
+**Actions**:
+For each TODO:
+1. Read preceding comment for branch context
+2. Read TODO guidance text
+3. Determine pattern category:
+   - Storage read? → Pattern 2 or 3
+   - Function call? → Pattern 4 or 5
+   - Revert test? → Pattern 6
+   - Nullifier test? → Pattern 7
+   - Multiple actors? → Pattern 8
+4. Quote applicable pattern from implementation_patterns
 
-```noir
+**Reflection**:
+- ✓ Branch context captured?
+- ✓ Pattern matched for each TODO?
+
+---
+
+## Step 4: Generate Implementations
+
+**Actions**:
+1. For each TODO:
+   - Apply matched pattern
+   - Substitute variables:
+     - `{{ContractName}}` → Actual contract name
+     - `{{field_name}}` → Storage field from context
+     - `{{caller}}` → Account from setup (admin, voter, etc.)
+   - Maintain indentation
+   - Preserve branch comments
+
+2. For revert tests:
+   - Apply error discovery strategy (contract source → table → placeholder)
+   - Update should_fail_with attribute
+
+**Example**:
+```yaml
+# Before (scaffold):
 #[test]
-unconstrained fn test_valid_admin_initializes_contract() {
-    // Branch: PrivateVoting::constructor -> When valid admin provided -> Should initialize
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
+unconstrained fn test_admin_initialized() {
+    let (env, private_voting_contract_address, admin) = utils::setup();
 
     // TODO: Verify admin storage field is set to admin address
-    // TODO: Verify contract is properly initialized
 }
-```
-</scaffolded_test>
 
-<contract_source>
-File: src/main.nr
-
-```noir
-#[storage]
-struct Storage<Context> {
-    admin: PublicImmutable<AztecAddress, Context>,
-    vote_ended: PublicMutable<bool, Context>,
-    tally_for: Map<Field, PublicMutable<Field, Context>, Context>,
-}
-```
-</contract_source>
-
-<implemented_test>
-```noir
+# After (implemented):
 #[test]
-unconstrained fn test_valid_admin_initializes_contract() {
-    // Branch: PrivateVoting::constructor -> When valid admin provided -> Should initialize
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
+unconstrained fn test_admin_initialized() {
+    let (env, private_voting_contract_address, admin) = utils::setup();
 
     env.public_context_at(private_voting_contract_address, |context| {
         let stored_admin = context.storage_read(PrivateVoting::storage_layout().admin.slot);
@@ -419,53 +358,185 @@ unconstrained fn test_valid_admin_initializes_contract() {
     });
 }
 ```
-</implemented_test>
 
-<reasoning>
-Applied pattern: storage-public-field
-- Identified storage field `admin` from contract source
-- Used `env.public_context_at()` wrapper
-- Read via `PrivateVoting::storage_layout().admin.slot`
-- Asserted value equals `admin` from setup
-- Second TODO removed as first assertion covers initialization
-</reasoning>
-</example>
+**Reflection**:
+- ✓ Implementations generated?
+- ✓ Variable names correct?
+- ✓ Indentation preserved?
 
-<example index="2">
-<scenario>Implement map storage read test</scenario>
+---
+
+## Step 5: Handle Edge Cases
+
+**Actions**:
+1. **Unsupported patterns**:
+   - If TODO doesn't match any pattern
+   - Leave TODO intact
+   - Add comment: `// NOTE: Pattern not supported - implement manually`
+
+2. **Unknown error messages**:
+   - If error message not in contract or table
+   - Use placeholder: `"PLACEHOLDER_UPDATE_AFTER_RUNNING"`
+   - Add comment: `// TODO: Update should_fail_with after running test`
+
+3. **Already implemented**:
+   - If TODO marker absent (code already written)
+   - Skip to preserve manual work
+
+**Reflection**:
+- ✓ Edge cases handled?
+- ✓ Unsupported TODOs flagged?
+
+---
+
+## Step 6: Validate Implementations
+
+**Actions**:
+1. **Variable name check**:
+   - Contract address uses snake_case + `_contract_address`
+   - Accounts use role-based names
+
+2. **Mutability check**:
+   - `env` is `mut` when needed (for function calls)
+
+3. **Import check**:
+   - Map reads have `derive_storage_slot_in_map` import
+
+4. **Compilation check**:
+   - Run: `npm run compile` or `bun run compile`
+   - Expected: Success (tests may fail with TODOs, but no syntax errors)
+
+**Reflection**:
+- ✓ Variable names follow conventions?
+- ✓ Imports present?
+- ✓ Compilation successful?
+
+---
+
+## Step 7: Report & Summary
+
+**Actions**:
+1. Summarize implementations
+2. Report compilation status
+3. List unsupported TODOs
+4. Suggest next steps
+
+**Output Format**:
+```
+✓ Implementation Complete
+
+Implemented:
+- {{count}} TODOs filled across {{file_count}} test files
+- {{revert_count}} revert tests updated with error messages
+- {{contract_todo_count}} contract TODOs filled
+
+Pattern Usage:
+- Storage reads: {{count}}
+- Function calls: {{count}}
+- Revert tests: {{count}}
+- Nullifier tests: {{count}}
+
+Validation:
+✓ Compilation: Success
+⚠️ Unsupported TODOs: {{count}} (flagged for manual implementation)
+
+Next Steps:
+1. Run: npm test
+2. Address failing tests (expected some failures)
+3. Update PLACEHOLDER error messages if any
+4. Implement flagged TODOs manually
+```
+
+---
+
+# Examples
+
+<examples>
+
+<example index="1">
+<scenario>Storage read implementation (public field)</scenario>
 
 <scaffolded_test>
-File: src/test/cast_vote_test.nr
-
 ```noir
 #[test]
-unconstrained fn test_valid_vote_increments_tally() {
-    // Branch: PrivateVoting::cast_vote -> Valid vote -> Increments tally
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
-    let voter = env.create_light_account();
+unconstrained fn test_admin_initialized() {
+    // Branch: PrivateVoting::constructor -> Valid admin -> Initializes contract
+    let (env, private_voting_contract_address, admin) = utils::setup();
 
-    // TODO: Cast vote for candidate as voter
-    // TODO: Read tally_for[candidate] and verify it incremented by 1
+    // TODO: Verify admin storage field is set to admin address
 }
 ```
 </scaffolded_test>
 
-<implemented_test>
+<contract_context>
+```noir
+// From src/main.nr:
+#[storage]
+struct Storage<Context> {
+    admin: PublicImmutable<AztecAddress, Context>,
+    vote_ended: PublicMutable<bool, Context>,
+    tally: Map<Field, PublicMutable<Field, Context>, Context>,
+}
+```
+</contract_context>
+
+<implementation>
+```noir
+#[test]
+unconstrained fn test_admin_initialized() {
+    // Branch: PrivateVoting::constructor -> Valid admin -> Initializes contract
+    let (env, private_voting_contract_address, admin) = utils::setup();
+
+    env.public_context_at(private_voting_contract_address, |context| {
+        let stored_admin = context.storage_read(PrivateVoting::storage_layout().admin.slot);
+        assert_eq(stored_admin, admin);
+    });
+}
+```
+</implementation>
+
+<reasoning>
+**Applied Pattern 2** (Storage Read - Public Field):
+- Matched TODO: "Verify admin storage field"
+- Identified field: `admin` (PublicImmutable)
+- Generated: env.public_context_at with storage_read
+- Used correct contract name: PrivateVoting
+- Assertion: stored_admin == admin from setup
+</reasoning>
+</example>
+
+<example index="2">
+<scenario>Map storage read implementation</scenario>
+
+<scaffolded_test>
+```noir
+#[test]
+unconstrained fn test_vote_increments_tally() {
+    // Branch: PrivateVoting::cast_vote -> Valid vote -> Increments tally
+    let (env, private_voting_contract_address, admin) = utils::setup();
+
+    // TODO: Cast vote for candidate
+    // TODO: Read tally for candidate and verify increment
+}
+```
+</scaffolded_test>
+
+<implementation>
 ```noir
 use dep::aztec::protocol_types::storage::map::derive_storage_slot_in_map;
 
 #[test]
-unconstrained fn test_valid_vote_increments_tally() {
+unconstrained fn test_vote_increments_tally() {
     // Branch: PrivateVoting::cast_vote -> Valid vote -> Increments tally
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
+    let (env, private_voting_contract_address, admin) = utils::setup();
     let voter = env.create_light_account();
 
-    let candidate = 101;
+    let candidate = Field::from(101);
     env.call_private(voter, PrivateVoting::at(private_voting_contract_address).cast_vote(candidate));
 
     env.public_context_at(private_voting_contract_address, |context| {
         let slot = derive_storage_slot_in_map(
-            PrivateVoting::storage_layout().tally_for.slot,
+            PrivateVoting::storage_layout().tally.slot,
             candidate,
         );
         let vote_count = context.storage_read(slot);
@@ -473,113 +544,114 @@ unconstrained fn test_valid_vote_increments_tally() {
     });
 }
 ```
-</implemented_test>
+</implementation>
 
 <reasoning>
-Applied patterns: call-private + storage-map
-- Added map import at top of file
-- Called cast_vote as private function with voter account
-- Used derive_storage_slot_in_map for tally_for map access
-- Read derived slot and asserted count is 1 (first vote)
+**Applied Pattern 5** (Private Function Call) + **Pattern 3** (Map Storage Read):
+- First TODO: "Cast vote" → Pattern 5 (private call)
+- Second TODO: "Read tally" → Pattern 3 (map read)
+- Added import: derive_storage_slot_in_map
+- Created voter account
+- Called cast_vote as private
+- Derived map slot for candidate key
+- Asserted vote_count == 1
 </reasoning>
 </example>
 
 <example index="3">
-<scenario>Implement revert test with error discovery</scenario>
+<scenario>Revert test with error discovery</scenario>
 
 <scaffolded_test>
-File: src/test/end_vote_test.nr
-
 ```noir
-#[test(should_fail_with = "PLACEHOLDER_UPDATE_AFTER_RUNNING")]
-unconstrained fn test_non_admin_caller_reverts() {
-    // Branch: PrivateVoting::end_vote -> Non-admin caller -> Should revert
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
+#[test(should_fail_with = "PLACEHOLDER")]
+unconstrained fn test_non_admin_reverts() {
+    // Branch: PrivateVoting::end_vote -> Non-admin caller -> Reverts
+    let (env, private_voting_contract_address, admin) = utils::setup();
 
     // TODO: Attempt to call end_vote as non-admin
-    // TODO: Update should_fail_with once actual message confirmed
+    // TODO: Update should_fail_with
 }
 ```
 </scaffolded_test>
 
 <contract_source>
-File: src/main.nr
-
 ```noir
+// From src/main.nr:
 #[public]
 fn end_vote() {
     let caller = context.msg_sender();
     assert(caller == storage.admin.read(), "Only admin can end votes");
-
     storage.vote_ended.write(true);
 }
 ```
 </contract_source>
 
-<implemented_test>
+<implementation>
 ```noir
 #[test(should_fail_with = "Only admin can end votes")]
-unconstrained fn test_non_admin_caller_reverts() {
-    // Branch: PrivateVoting::end_vote -> Non-admin caller -> Should revert
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
+unconstrained fn test_non_admin_reverts() {
+    // Branch: PrivateVoting::end_vote -> Non-admin caller -> Reverts
+    let (env, private_voting_contract_address, admin) = utils::setup();
     let alice = env.create_light_account();
 
     env.call_public(alice, PrivateVoting::at(private_voting_contract_address).end_vote());
 }
 ```
-</implemented_test>
+</implementation>
 
 <reasoning>
-Applied pattern: revert-tests
-- Created non-admin account `alice`
-- Called end_vote as alice (not admin)
-- Discovered error message from contract source: "Only admin can end votes"
-- Updated should_fail_with attribute with exact string
+**Applied Pattern 6** (Revert Test) + **Error Discovery Strategy 1** (Contract Source):
+- Matched TODO: "non-admin caller"
+- Applied Pattern 6: Create non-privileged account, call function
+- Error discovery: Found assert in contract source
+- Extracted exact string: "Only admin can end votes"
+- Updated should_fail_with attribute
 - Removed TODO comments (implementation complete)
 </reasoning>
 </example>
 
 <example index="4">
-<scenario>Implement nullifier collision test</scenario>
+<scenario>Nullifier collision test</scenario>
 
 <scaffolded_test>
-File: src/test/cast_vote_test.nr
-
 ```noir
-#[test(should_fail_with = "PLACEHOLDER_UPDATE_AFTER_RUNNING")]
-unconstrained fn test_voter_already_voted_reverts() {
-    // Branch: PrivateVoting::cast_vote -> Already voted -> Should revert
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
-    let voter = env.create_light_account();
+#[test(should_fail_with = "PLACEHOLDER")]
+unconstrained fn test_double_vote_reverts() {
+    // Branch: PrivateVoting::cast_vote -> Double vote -> Reverts
+    let (env, private_voting_contract_address, admin) = utils::setup();
 
-    // TODO: Cast first vote as voter (should succeed)
-    // TODO: Attempt second vote as same voter (should fail)
-    // TODO: Update should_fail_with once actual message confirmed
+    // TODO: Cast first vote (should succeed)
+    // TODO: Cast second vote from same address (should fail)
 }
 ```
 </scaffolded_test>
 
-<implemented_test>
+<implementation>
 ```noir
 #[test(should_fail_with = "already exists")]
-unconstrained fn test_voter_already_voted_reverts() {
-    // Branch: PrivateVoting::cast_vote -> Already voted -> Should revert
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
+unconstrained fn test_double_vote_reverts() {
+    // Branch: PrivateVoting::cast_vote -> Double vote -> Reverts
+    let (env, private_voting_contract_address, admin) = utils::setup();
     let voter = env.create_light_account();
+    let candidate = Field::from(101);
 
-    let candidate = 101;
+    // First vote (succeeds)
     env.call_private(voter, PrivateVoting::at(private_voting_contract_address).cast_vote(candidate));
+
+    // Second vote with same voter (fails - nullifier collision)
     env.call_private(voter, PrivateVoting::at(private_voting_contract_address).cast_vote(candidate));
 }
 ```
-</implemented_test>
+</implementation>
 
 <reasoning>
-Applied pattern: nullifier
-- Called cast_vote twice with same voter and candidate
-- Second call triggers nullifier collision (Aztec framework error)
-- Used framework error message "already exists" from error discovery table
-- No manual assertions needed - attribute handles failure check
+**Applied Pattern 7** (Nullifier Collision):
+- Matched TODO: "double vote"
+- Pattern: Call same function twice with same account
+- Error discovery: Used Strategy 2 (Framework Error Table)
+- Nullifier collision → "already exists"
+- Updated should_fail_with
+- No manual assertions needed (attribute handles check)
 </reasoning>
 </example>
 
@@ -589,64 +661,70 @@ Applied pattern: nullifier
 <scaffolded_test>
 ```noir
 #[test]
-unconstrained fn test_event_emitted_on_vote() {
-    // Branch: PrivateVoting::cast_vote -> Valid vote -> Should emit VoteCast event
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
+unconstrained fn test_event_emitted() {
+    // Branch: PrivateVoting::cast_vote -> Valid vote -> Emits VoteCast event
+    let (env, private_voting_contract_address, admin) = utils::setup();
 
     // TODO: Cast vote and verify VoteCast event was emitted
 }
 ```
 </scaffolded_test>
 
-<implemented_test>
+<implementation>
 ```noir
 #[test]
-unconstrained fn test_event_emitted_on_vote() {
-    // Branch: PrivateVoting::cast_vote -> Valid vote -> Should emit VoteCast event
-    let (mut env, private_voting_contract_address, admin) = utils::setup();
+unconstrained fn test_event_emitted() {
+    // Branch: PrivateVoting::cast_vote -> Valid vote -> Emits VoteCast event
+    let (env, private_voting_contract_address, admin) = utils::setup();
 
     // TODO: Cast vote and verify VoteCast event was emitted
     // NOTE: Event assertion pattern not yet supported - implement manually
     // See: TestEnvironment event inspection APIs when available
 }
 ```
-</implemented_test>
+</implementation>
 
 <reasoning>
-Pattern not available for event assertions
-- Identified unsupported pattern (event verification)
+**No pattern match - flagged for manual implementation**:
+- TODO mentions "event emitted"
+- No pattern exists for event assertions
 - Left original TODO intact
-- Added explanatory NOTE comment
-- Flagged for manual implementation
-- Will report in summary as unresolved TODO
+- Added NOTE comment explaining why
+- Flagged in final report as unsupported
+- User can implement manually when ready
 </reasoning>
 </example>
+
 </examples>
 
-## Success Criteria
+---
 
-After executing this command successfully:
+# Success Criteria
 
-- [ ] All TODO markers in target files are either implemented or flagged as unsupported
-- [ ] Implementations follow patterns from implementation_patterns exactly
-- [ ] Variable names follow test_naming_conventions
-- [ ] Revert tests have correct error messages (from contract source or framework table)
-- [ ] Map storage reads include derive_storage_slot_in_map import
-- [ ] All `env` variables are `mut` when needed
-- [ ] Code compiles successfully (verified with `bun run compile`)
-- [ ] Unsupported TODOs have explanatory comments for manual follow-up
+After completing implementation:
+
+- [ ] All TODO markers either implemented or flagged as unsupported
+- [ ] Implementations follow patterns exactly
+- [ ] Variable names follow naming conventions
+- [ ] Revert tests have correct error messages (from contract or table)
+- [ ] Map reads include derive_storage_slot_in_map import
+- [ ] `env` variables are `mut` when needed
+- [ ] Code compiles successfully
+- [ ] Unsupported TODOs have explanatory comments
 - [ ] Summary reports: implemented count, unsupported count, compilation status
 
-## Important Notes
+---
 
-**Pattern-driven implementation**: Apply patterns mechanically based on TODO context - don't improvise. If pattern doesn't match, leave TODO with note.
+# Important Notes
 
-**Preserve manual edits**: Never overwrite code that lacks TODO markers. Skip implemented tests to avoid losing manual work.
+**Pattern-Driven**: Apply patterns mechanically based on TODO context. Don't improvise - if pattern doesn't match, flag for manual implementation.
 
-**Error message priority**: Always check contract source first for assert strings, then framework table, then use placeholder.
+**Preserve Manual Edits**: Never overwrite code without TODO markers. Skip implemented tests to avoid losing work.
 
-**Compilation validation**: After implementing, run `bun run compile` to catch syntax errors before completion.
+**Error Message Priority**: Contract source → Framework table → Placeholder. Always check contract first.
 
-**Smart defaults**: If no function names in $ARGUMENTS, implement ALL TODOs in all test files.
+**Compilation Validation**: Run compile check after implementing to catch syntax errors early.
 
-Now, execute the implementation for: **$ARGUMENTS** (or all functions if empty)
+**Smart Defaults**: If no function names in $ARGUMENTS, implement ALL TODOs in all test files.
+
+Now, execute implementation for: **$ARGUMENTS** (or all functions if empty)

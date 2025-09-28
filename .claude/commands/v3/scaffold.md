@@ -2,312 +2,86 @@
 description: Generate Aztec Noir scaffolds from IR specification
 argument-hint: <spec-file> [--interactive]
 allowed-tools: Read, Write, Edit, Glob, Grep, Bash
-aztec-version: 2.0.2
 ---
 
-You are implementing the V2 scaffold command for IR-driven Aztec Noir development (v2.0.2 only). Your task is to generate complete contract and test scaffolds from an Intermediate Representation (IR) specification file, producing TODO-focused structure without implementation logic.
+ULTRATHINK Mode
 
-**CRITICAL**: This command supports **Aztec v2.0.2 ONLY**. Import patterns, storage types, and attributes are version-specific.
+You are implementing the V3 scaffold command for IR-driven Aztec Noir development. Your task is to generate complete contract and test scaffolds from an IR specification file, producing TODO-focused structure ready for implementation.
 
-# Reference Documentation
+# Reference Documentation (Context at Top)
 
-<reference_links>
-## Aztec v2.0.2 Working Examples
+<yaml_specification>
+**Canonical IR Schema**: The IR specification file you consume follows the v0.1 schema defined in:
+`~/.claude/memory/YAML_SPEC.md`
 
-**ALWAYS consult these before generation**:
-- **Private Token Contract**: `/Users/abuusama/nargo/github.com/AztecProtocol/aztec-packages/v2.0.2/noir-projects/noir-contracts/contracts/app/private_token_contract/src/main.nr`
-- **Price Feed Contract** (Public State): `/Users/abuusama/nargo/github.com/AztecProtocol/aztec-packages/v2.0.2/noir-projects/noir-contracts/contracts/app/price_feed_contract/src/main.nr`
-- **Token Contract** (Comprehensive): `/Users/abuusama/nargo/github.com/AztecProtocol/aztec-packages/v2.0.2/noir-projects/noir-contracts/contracts/app/token_contract/src/main.nr`
+**Key Reference**: Use this to validate IR structure, understand field semantics, and reference attribute mappings (e.g., `kind: private_function` → `#[private]`).
 
-## Key Import Patterns (v2.0.2)
+**When to use**:
+- Validate IR before scaffolding
+- Map IR fields to Noir constructs
+- Reference examples for complex patterns (notes, flows, maps)
+</yaml_specification>
 
-```noir
-// ✓ CORRECT for v2.0.2:
-use dep::aztec::{
-    protocol_types::address::AztecAddress,
-    state_vars::{Map, PublicMutable, PublicImmutable, PrivateMutable},
-};
+<aztec_version_patterns>
+**Version-Specific Import Patterns**: Aztec Noir APIs vary by version. Always detect project version first.
 
-// ✗ WRONG (v0.87.9 pattern):
-use dep::aztec::prelude::{AztecAddress, Map, PublicMutable};
-```
+**Version Detection**:
+1. Read `Nargo.toml` → Extract Aztec dependency version
+2. If version mismatch detected → Warn user
+3. Read reference contract from corresponding version directory
+4. Extract import patterns from reference
 
-## Module Registration Pattern
+**Common Versions**:
+- **v0.87.9**: Uses `dep::aztec::prelude::*` imports
+- **v2.0.2**: Uses explicit paths like `dep::aztec::protocol_types::address::AztecAddress`
 
-**Required for test discoverability**:
-
-1. **src/main.nr** (top of file):
-```noir
-mod test;
-
-use dep::aztec::macros::aztec;
-```
-
-2. **src/test/mod.nr**:
-```noir
-mod utils;
-mod constructor_test;
-mod function_name_test;
-```
-</reference_links>
-
----
-
-# Context: Rules, Templates, and Examples
-
-<context>
+**Critical**: Import patterns must match project version exactly or compilation fails.
+</aztec_version_patterns>
 
 <generation_rules>
-# Generation Rules (v2.0.2)
+**Core Scaffolding Principles**:
 
-## Version Detection & Validation {#version-detection}
+1. **TODO-Focused Output**: Generate function signatures with TODO comments containing test guidance from IR. No implementation logic (that's for `/v3:implement`).
 
-**When to use:** FIRST STEP before any generation
+2. **Module Registration** (CRITICAL for test discovery):
+   - Add `mod test;` at top of `src/main.nr`
+   - Create `src/test/mod.nr` with all test module registrations
+   - Without this, tests won't be discovered (`Running 0 test functions`)
 
-**Process:**
-1. Read `Nargo.toml` and extract Aztec version tag
-2. Verify version is v2.0.2 (this command only supports v2.0.2)
-3. If version mismatch → Warn user and offer to continue with v2.0.2 patterns
-4. Read one reference contract to extract import patterns
-5. Cache patterns for session
+3. **IR-to-Noir Mapping**:
+   - `kind: private_function` → `#[private]`
+   - `kind: public_function` → `#[public]`
+   - `kind: utility` → `#[utility]` (unconstrained)
+   - `visibility: internal` → `#[internal]`
+   - Constructor → `#[public]` + `#[initializer]`
 
-**Validation:**
-- [ ] Version detected from Nargo.toml
-- [ ] v2.0.2 confirmed or user acknowledged override
-- [ ] Reference contract read and import patterns extracted
+4. **Storage Layout**:
+   - `state.public[].type` → Map to Aztec storage wrappers (PublicMutable, PublicImmutable, Map)
+   - Use version-specific syntax from reference contract
 
----
+5. **Test Scaffolding**:
+   - Generate test file per function
+   - Include branch trace comments from IR test_guidance
+   - Setup function in utils.nr with TestEnvironment
+   - One test function per happy/negative path
 
-## IR Loading & Normalization {#ir-normalization}
-
-**When to use:** Immediately after version detection
-
-**Correct Example:**
-- Parse YAML into structured objects (`metadata`, `contract`, `functions`, `state`, `test_guidance`)
-- Normalize workbook sections into the same schema
-
-**Validation:**
-- [ ] Required fields: `contract.name`, `functions[].name`, `functions[].kind`, `state.public`
-- [ ] Optional sections default to empty arrays/maps
-- [ ] Ordering preserved from IR
-
----
-
-## Contract Scaffold Mapping {#contract-mapping}
-
-**When to use:** Generating `src/main.nr` when contract doesn't exist
-
-**Rules:**
-- Map `kind` to attribute flags:
-  - `public_function` → `#[public]`
-  - `private_function` → `#[private]`
-  - `internal/public_internal` → `#[internal]` + `#[public]`
-  - `unconstrained_function` → `#[utility]` (NOT #[view])
-- Constructor → `#[public]` + `#[initializer]`
-- **CRITICAL**: Add `mod test;` at the very top of main.nr
-
-**v2.0.2 Import Pattern** (from reference contracts):
-```noir
-use dep::aztec::{
-    keys::getters::get_public_keys, // if needed for nullifiers
-    macros::{functions::{initializer, internal, private, public, utility}, storage::storage},
-    protocol_types::{address::AztecAddress, hash::poseidon2_hash}, // as needed
-    state_vars::{Map, PublicImmutable, PublicMutable},
-};
-```
-
-**Validation:**
-- [ ] `mod test;` exists at top of main.nr
-- [ ] Each function has correct attributes for v2.0.2
-- [ ] Constructor has `#[initializer]` if applicable
-- [ ] TODO comments include test guidance
-
----
-
-## Storage Layout Mapping {#storage-mapping}
-
-**When to use:** Populating `Storage<Context>` struct
-
-**v2.0.2 Rules:**
-- `visibility: mutable` → `PublicMutable<Type, Context>`
-- `visibility: read_only` → `PublicImmutable<Type, Context>`
-- `type: Map<Key, Value>` → `Map<Key, PublicMutable<Value, Context>, Context>`
-- AztecAddress type → `dep::aztec::protocol_types::address::AztecAddress`
-
-**Correct Example (v2.0.2)**:
-```noir
-admin: PublicMutable<AztecAddress, Context>,
-tally: Map<Field, PublicMutable<Field, Context>, Context>,
-vote_ended: PublicMutable<bool, Context>,
-```
-
-**Validation:**
-- [ ] All storage uses v2.0.2 wrapper types
-- [ ] Map syntax matches v2.0.2 pattern
-- [ ] No `prelude` imports used
-
----
-
-## Test Module Registration {#test-module-registration}
-
-**When to use:** ALWAYS when generating tests
-
-**CRITICAL** - This was the missing piece that caused test discovery failure.
-
-**Required Files:**
-
-1. **src/main.nr** (top of file, before contract):
-```noir
-mod test;
-
-use dep::aztec::macros::aztec;
-
-#[aztec]
-pub contract ContractName {
-    ...
-}
-```
-
-2. **src/test/mod.nr** (create this file):
-```noir
-mod utils;
-{{#each test_files}}
-mod {{this}};
-{{/each}}
-```
-
-Example for PrivateVoting:
-```noir
-mod utils;
-mod constructor_test;
-mod cast_vote_test;
-mod add_to_tally_public_test;
-mod end_vote_test;
-mod get_vote_test;
-```
-
-**Validation:**
-- [ ] `mod test;` exists in main.nr
-- [ ] `src/test/mod.nr` exists
-- [ ] All test files registered in mod.nr
-- [ ] Test file names match mod declarations (no .nr extension)
-
----
-
-## Test Tree Generation {#tree-generation}
-
-**When to use:** Building `.tree` files
-
-**Rules:**
-- Create root node `ContractName::function_name`
-- Branches: Happy paths → `When ...` / `It should ...`
-- Negative paths → include `revert` phrasing
-- **ASCII-only**: Use `|--` and `` `--``, never Unicode `├`, `└`, `│`
-
-**Validation:**
-- [ ] ASCII-only characters
-- [ ] Every function with guidance has tree section
-- [ ] Branch count matches guidance statements
-
----
-
-## Test Scaffold Generation {#test-scaffolds}
-
-**When to use:** Converting tree and IR into test files
-
-**v2.0.2 Test Pattern:**
-```noir
-use crate::{ContractName, test::utils};
-{{#if needs_map_import}}
-use dep::aztec::protocol_types::storage::map::derive_storage_slot_in_map;
-{{/if}}
-
-#[test]
-unconstrained fn test_condition_action() {
-    // Branch: Contract::function -> condition -> outcome
-    let (env, contract_address, account1) = utils::setup();
-
-    // TODO: Guidance from IR
-}
-```
-
-**Note**: Use `env` (not `mut env`), `contract_address` (standardized name)
-
-**Validation:**
-- [ ] Branch trace comments included
-- [ ] Map imports when needed
-- [ ] Utils import correct
-- [ ] Standardized variable naming
-
----
-
-## Post-Generation Validation {#validation}
-
-**When to use:** After all files generated, before reporting
-
-**Critical Checks:**
-
-1. **Module Registration Check** (NEW - CRITICAL)
-   - Verify `mod test;` in src/main.nr
-   - Verify `src/test/mod.nr` exists
-   - Verify all test files registered
-
-2. **Test Discovery Check** (NEW - CRITICAL)
-   - Run: `bun run test`
-   - Parse output for "Running N test functions"
-   - Expected: N > 0 (not "Running 0 test functions")
-   - If N = 0 → Check module registration → Report error
-
-3. **Import Auto-Fix**
-   - Scan for `TestEnvironment::` usage
-   - Add import if missing
-
-4. **Compilation Check**
-   - Run: `bun run test`
-   - Expected: Compiles successfully
-   - Expected: Tests fail with TODOs (not import errors)
-
-**Validation Pipeline:**
+**Validation Pipeline**:
 ```
 Generate Files
     ↓
 Check Module Registration
     ↓
-Run Test Discovery (bun run test)
+Run Test Discovery (npm test or bun run test)
     ↓
 Verify N > 0 tests detected
     ↓
-Check Compilation
-    ↓
 Report Status
 ```
-
-**Error Handling:**
-- Module registration missing → Create mod.nr and add mod test; → Retry
-- Test discovery N = 0 → Report specific missing files
-- Import errors → Auto-fix → Retry
-- Compilation errors → Report with details
-
-**Validation:**
-- [ ] Module files exist and correct
-- [ ] Tests discovered: N > 0
-- [ ] Compilation succeeds
-- [ ] Tests fail correctly (TODOs, not imports)
-
 </generation_rules>
 
----
-
 <templates>
-## Aztec v2.0.2 Templates
-
-**Version**: Aztec v2.0.2
-**Source**: Extracted from `/Users/abuusama/nargo/github.com/AztecProtocol/aztec-packages/v2.0.2/noir-projects/noir-contracts/contracts/app/`
-
-### Contract Scaffold Template {#contract-template}
-
+**Contract Template**:
 ```noir
-// Aztec v2.0.2 Contract Template
 mod test;
 
 use dep::aztec::macros::aztec;
@@ -315,335 +89,305 @@ use dep::aztec::macros::aztec;
 #[aztec]
 pub contract {{CONTRACT_NAME}} {
     use dep::aztec::{
-        {{#if needs_nullifiers}}
-        keys::getters::get_public_keys,
-        protocol_types::hash::poseidon2_hash,
-        {{/if}}
-        macros::{functions::{initializer, internal, private, public, utility}, storage::storage},
-        protocol_types::address::AztecAddress,
-        state_vars::{Map, PublicImmutable, PublicMutable},
+        {{version_specific_imports}}
     };
 
     #[storage]
     struct Storage<Context> {
-        {{#each storage_fields}}
-        {{name}}: {{type}},
-        {{/each}}
+        {{storage_fields}}
     }
 
     {{#each functions}}
-    {{#each attributes}}
-    #[{{this}}]
-    {{/each}}
-    fn {{name}}({{params}}){{#if returns}} -> {{returns}}{{/if}} {
+    {{attributes}}
+    fn {{name}}({{params}}){{returns}} {
         // TODO: Implement {{name}}
-        // {{description}}
-        {{#if test_guidance}}
-        // Test guidance:
-        {{#each test_guidance.happy_paths}}
-        // - Happy: {{this}}
-        {{/each}}
-        {{#each test_guidance.negative_paths}}
-        // - Negative: {{this}}
-        {{/each}}
-        {{/if}}
-        {{#if returns}}
-        {{default_return}}
-        {{/if}}
+        // {{test_guidance}}
     }
     {{/each}}
 }
 ```
 
----
-
-### Test Utils Template {#utils-template}
-
+**Test Utils Template**:
 ```noir
-// Aztec v2.0.2 Test Utils Template
-use dep::aztec::{
-    protocol_types::address::AztecAddress,
-    test::helpers::test_environment::TestEnvironment,
-};
-
+use dep::aztec::test::helpers::test_environment::TestEnvironment;
 use crate::{{CONTRACT_NAME}};
 
-pub unconstrained fn setup() -> (TestEnvironment, AztecAddress{{#each accounts}}, AztecAddress{{/each}}) {
+pub unconstrained fn setup() -> (TestEnvironment, AztecAddress{{accounts}}) {
     let mut env = TestEnvironment::new();
-
-    {{#each accounts}}
-    let {{this}} = env.create_light_account();
-    {{/each}}
-
-    {{#if has_initializer}}
-    let initializer_call_interface = {{CONTRACT_NAME}}::interface().{{initializer_call}};
-    let contract_address = env
-        .deploy("{{CONTRACT_NAME}}")
-        .with_public_initializer({{initializer_caller}}, initializer_call_interface);
-    {{else}}
-    let contract_address = env.deploy("{{CONTRACT_NAME}}");
-    {{/if}}
-
-    (env, contract_address{{#each accounts}}, {{this}}{{/each}})
+    {{create_accounts}}
+    {{deploy_contract}}
+    (env, contract_address{{account_returns}})
 }
 ```
 
----
-
-### Test Module Registration Template {#mod-template}
-
-**File**: `src/test/mod.nr`
-
+**Test File Template**:
 ```noir
-// Aztec v2.0.2 Test Module Registration
+use crate::{{{CONTRACT_NAME}}, test::utils};
+
+{{#each tests}}
+#[test{{#if should_fail}}(should_fail_with = "{{error}}"){{/if}}]
+unconstrained fn {{name}}() {
+    // Branch: {{branch_path}}
+    let (env, contract_address{{accounts}}) = utils::setup();
+
+    {{#each todos}}
+    // TODO: {{this}}
+    {{/each}}
+}
+{{/each}}
+```
+
+**Test Module Registration** (src/test/mod.nr):
+```noir
 mod utils;
 {{#each test_files}}
 mod {{this}};
 {{/each}}
 ```
-
----
-
-### Test File Template {#test-file-template}
-
-```noir
-// Aztec v2.0.2 Test File Template
-// BTT Tree Specification for {{CONTRACT_NAME}}::{{FUNCTION_NAME}}
-// =======================================================
-{{#each tree_lines}}
-// {{this}}
-{{/each}}
-
-use crate::{{{CONTRACT_NAME}}, test::utils};
-{{#if needs_map_import}}
-use dep::aztec::protocol_types::storage::map::derive_storage_slot_in_map;
-{{/if}}
-
-{{#each sections}}
-// ============ {{this.title}} ============
-
-{{#each this.tests}}
-#[test{{#if should_fail}}(should_fail_with = "{{error_msg}}"){{/if}}]
-unconstrained fn {{this.name}}() {
-    // Branch: {{this.branch_path}}
-    let (env, contract_address{{#each accounts}}, {{this}}{{/each}}) = utils::setup();
-
-    {{#each this.todos}}
-    // TODO: {{this}}
-    {{/each}}
-}
-
-{{/each}}
-{{/each}}
-```
-
 </templates>
-
----
-
-<examples>
-
-<example index="1">
-<scenario>Complete new contract with v2.0.2 patterns</scenario>
-
-<input>
-File: src/PrivateVoting.aztec-spec.yaml
-Version check: Nargo.toml shows v2.0.2
-</input>
-
-<process>
-1. Version Detection:
-   - Read Nargo.toml → v2.0.2 confirmed ✓
-   - Read reference: /aztec-packages/v2.0.2/.../token_contract/src/main.nr
-   - Extract imports: state_vars::{Map, PublicMutable}, protocol_types::address::AztecAddress
-
-2. Generate main.nr with `mod test;` at top
-3. Generate test files
-4. **Generate test/mod.nr** (CRITICAL - was missing before)
-5. Validate:
-   - Run `bun run test`
-   - Check for "Running 18 test functions" (not 0)
-</process>
-
-<output>
-✓ Generated src/main.nr (with mod test; at top)
-✓ Generated src/test/mod.nr (registers all test modules)
-✓ Generated src/test/utils.nr
-✓ Generated src/test/*.nr (5 test files)
-✓ Test Discovery: 18 tests detected
-✓ Compilation: Success
-</output>
-</example>
-
-<example index="2">
-<scenario>Version mismatch handling</scenario>
-
-<input>
-Nargo.toml shows v0.87.9 (not supported)
-</input>
-
-<process>
-1. Version Detection:
-   - Detected v0.87.9 ⚠️
-   - Warn: "This command supports v2.0.2 only. Detected v0.87.9."
-   - Offer: "Continue with v2.0.2 patterns? (may require dependency update)"
-   - User confirms or cancels
-</process>
-</example>
-
-<example index="3">
-<scenario>Test discovery failure (module registration missing)</scenario>
-
-<input>
-Generated files but forgot test/mod.nr
-</input>
-
-<validation_catches>
-1. Run `bun run test`
-2. Output: "Running 0 test functions"
-3. Check: src/test/mod.nr → MISSING
-4. Auto-fix: Create test/mod.nr with registrations
-5. Check: mod test; in main.nr → MISSING
-6. Report: "Module registration incomplete. Created test/mod.nr. Please add 'mod test;' to top of src/main.nr"
-</validation_catches>
-</example>
-
-</examples>
-
-</context>
 
 ---
 
 # Your Task
 
-Generate complete Aztec Noir v2.0.2 contract and test scaffolds from the IR specification file at: **$1**
+Generate complete Aztec Noir contract and test scaffolds from the IR specification at: **$1**
 
-**Interactive Mode**: If `--interactive` flag provided, pause for user confirmation at each reflection step.
+**Output**:
+- `src/main.nr` (contract scaffold with TODOs)
+- `src/test/mod.nr` (module registration)
+- `src/test/utils.nr` (setup helper)
+- `src/test/*_test.nr` (test files with TODOs)
+- BTT tree file (optional, for documentation)
+
+**Interactive Mode**: If `--interactive` flag provided, pause for user confirmation at reflection steps.
 
 ---
 
-# Execution Process with Reflection Steps
+# Execution Process
 
-## Step 0: Version Detection & Validation
+## Step 0: Version Detection & Context Loading
 
-**Action**:
-1. Read `Nargo.toml` and extract Aztec version
-2. Verify v2.0.2 (required for this command)
-3. Read one reference contract from v2.0.2 examples
-4. Extract and validate import patterns
+**Actions**:
+1. Read `~/.claude/memory/YAML_SPEC.md` (schema reference)
+2. Read `Nargo.toml` to detect Aztec version
+3. Identify reference contract path for detected version
+4. Read reference contract to extract import patterns
+5. Cache patterns for session
 
 **Reflection**:
-- ✓ Version confirmed as v2.0.2?
-- ✓ Reference contract read successfully?
+- ✓ YAML spec loaded?
+- ✓ Project version detected?
+- ✓ Reference contract read?
 - ✓ Import patterns extracted?
 
-**Interactive Mode**: _"Version detected: v2.0.2. Reference contract: token_contract. Continue? [Y/n]"_
+**Interactive**: _"Detected Aztec v{{version}}. Using reference: {{contract_path}}. Continue? [Y/n]"_
 
 ---
 
-## Step 1: IR Parsing & Analysis
+## Step 1: IR Parsing & Validation
 
-**Action**:
+**Actions**:
 1. Read IR specification file ($1)
-2. Parse YAML/Markdown structure
-3. Validate required fields (contract.name, functions, state)
-4. Identify roles, accounts needed for testing
+2. Parse YAML structure
+3. Validate against YAML_SPEC.md schema:
+   - Required: `version`, `contract.name`, `contract.type`, `functions`
+   - Optional: `roles`, `state`, `flows`, `test_guidance`
+4. Quote relevant schema sections for contract complexity
+5. Extract scaffolding data:
+   - Contract metadata
+   - Storage fields (public/private)
+   - Functions (name, kind, inputs, outputs, test_guidance)
+   - Roles (for test account creation)
 
 **Reflection**:
 - ✓ IR parsed successfully?
 - ✓ Contract name: {{name}}?
 - ✓ Function count: {{count}}?
-- ✓ Test guidance present for all functions?
+- ✓ Storage fields: {{public_count}} public, {{private_count}} private?
+- ✓ Test guidance present?
 
-**Interactive Mode**: _"Parsed {{contract_name}} with {{function_count}} functions. Generate scaffolds? [Y/n]"_
+**Interactive**: _"Parsed {{contract_name}} with {{function_count}} functions, {{storage_count}} storage fields. Generate scaffolds? [Y/n]"_
 
 ---
 
 ## Step 2: Check Existing Files
 
-**Action**:
+**Actions**:
 1. Check if `src/main.nr` exists
 2. Check if `src/test/` directory exists
 3. List existing test files
-4. Determine what needs generation
+4. Determine generation plan:
+   - Generate contract if missing
+   - Generate test infrastructure if missing
+   - Generate test files for functions without tests
 
 **Reflection**:
-- ✓ Main contract exists? {{yes/no}}
+- ✓ Contract exists? {{yes/no}}
 - ✓ Test directory exists? {{yes/no}}
-- ✓ Plan: {{generate_contract, generate_tests, update_tests}}
+- ✓ Plan: {{generate_contract, generate_tests, skip_existing}}
 
-**Interactive Mode**: _"Plan: {{plan}}. Proceed? [Y/n]"_
+**Interactive**: _"Plan: {{plan}}. Proceed? [Y/n]"_
 
 ---
 
 ## Step 3: Generate Contract Scaffold (if needed)
 
-**Action**:
-1. Generate `src/main.nr` with:
-   - `mod test;` at the top (CRITICAL)
-   - v2.0.2 imports from reference
-   - Storage struct with correct wrappers
-   - Function signatures with TODOs
+**Actions**:
+1. Generate `src/main.nr`:
+   - **Add `mod test;` at very top** (CRITICAL)
+   - Use version-specific imports from reference
+   - Generate Storage struct with correct wrappers
+   - Generate function signatures with attributes
+   - Add TODO comments with test guidance from IR
+
+2. Map IR to Noir:
+   - `functions[].kind` → Noir attribute
+   - `state.public[].type` → Storage wrapper type
+   - `functions[].inputs` → Parameter list
+   - `functions[].test_guidance` → TODO comments
+
+**Example Mapping**:
+```yaml
+# IR:
+functions:
+  - name: cast_vote
+    kind: private_function
+    inputs:
+      - name: candidate
+        type: Field
+
+# Generated Noir:
+#[private]
+fn cast_vote(candidate: Field) {
+    // TODO: Implement cast_vote
+    // Test guidance:
+    // - Happy: Valid vote increments tally
+    // - Negative: Double vote fails
+}
+```
 
 **Reflection**:
-- ✓ `mod test;` added at top?
-- ✓ Imports match v2.0.2 pattern?
-- ✓ Storage types use PublicMutable/PublicImmutable?
-- ✓ All functions have correct attributes?
+- ✓ `mod test;` at top?
+- ✓ Imports match version?
+- ✓ Storage types correct?
+- ✓ All functions have attributes?
+- ✓ TODO comments include guidance?
 
-**Interactive Mode**: _"Generated main.nr with {{function_count}} functions. Review before continuing? [Y/n]"_
+**Interactive**: _"Generated contract with {{function_count}} functions. Review before continuing? [Y/n]"_
 
 ---
 
 ## Step 4: Generate Test Infrastructure
 
-**Action**:
-1. Create `src/test/mod.nr` (CRITICAL - registers all tests)
-2. Generate `src/test/utils.nr` with setup function
-3. Generate BTT tree file
+**Actions**:
+1. **Create `src/test/mod.nr`** (CRITICAL):
+   ```noir
+   mod utils;
+   mod constructor_test;
+   mod function_name_test;
+   // ... one per function
+   ```
+
+2. Generate `src/test/utils.nr`:
+   - Import TestEnvironment
+   - Create setup() function
+   - Create accounts based on roles from IR
+   - Deploy contract with constructor args
+   - Return tuple: (env, contract_address, accounts...)
+
+**Example**:
+```noir
+pub unconstrained fn setup() -> (TestEnvironment, AztecAddress, AztecAddress) {
+    let mut env = TestEnvironment::new();
+    let admin = env.create_light_account();
+
+    let initializer_call = PrivateVoting::interface().constructor(admin);
+    let contract_address = env
+        .deploy("PrivateVoting")
+        .with_public_initializer(admin, initializer_call);
+
+    (env, contract_address, admin)
+}
+```
 
 **Reflection**:
-- ✓ test/mod.nr created and populated?
+- ✓ `test/mod.nr` created?
+- ✓ All functions registered in mod.nr?
 - ✓ utils.nr has correct setup signature?
-- ✓ Tree file has ASCII-only formatting?
+- ✓ Accounts match roles?
 
-**Interactive Mode**: _"Generated test infrastructure. Test registration complete? [Y/n]"_
+**Interactive**: _"Generated test infrastructure. Module registration complete? [Y/n]"_
 
 ---
 
 ## Step 5: Generate Test Files
 
-**Action**:
+**Actions**:
 1. For each function in IR:
-   - Generate `src/test/{{function_name}}_test.nr`
-   - Include BTT tree header
-   - Create test functions with TODO guidance
-   - Add branch trace comments
+   - Create `src/test/{{function_name}}_test.nr`
+   - Generate test functions based on test_guidance:
+     - One test per happy_paths entry
+     - One test per negative_paths entry
+   - Include branch trace comments
+   - Add TODO comments with specific guidance
+
+**Example from IR**:
+```yaml
+# IR test_guidance:
+test_guidance:
+  happy_paths:
+    - "Valid vote increments tally"
+  negative_paths:
+    - "Double vote fails"
+
+# Generated test:
+#[test]
+unconstrained fn test_valid_vote_increments_tally() {
+    // Branch: PrivateVoting::cast_vote -> Valid vote -> Increments tally
+    let (env, contract_address, admin) = utils::setup();
+
+    // TODO: Cast vote as voter
+    // TODO: Read tally and verify increment
+}
+
+#[test(should_fail_with = "PLACEHOLDER")]
+unconstrained fn test_double_vote_fails() {
+    // Branch: PrivateVoting::cast_vote -> Double vote -> Fails
+    let (env, contract_address, admin) = utils::setup();
+
+    // TODO: Cast first vote (should succeed)
+    // TODO: Cast second vote from same address (should fail)
+    // TODO: Update should_fail_with after running test
+}
+```
 
 **Reflection**:
 - ✓ Test file count matches function count?
 - ✓ All tests registered in mod.nr?
-- ✓ TODOs include specific guidance from IR?
+- ✓ TODOs include specific guidance?
+- ✓ Branch comments included?
 
-**Interactive Mode**: _"Generated {{test_count}} test files with {{total_test_functions}} tests. Continue to validation? [Y/n]"_
+**Interactive**: _"Generated {{test_count}} test files with {{total_tests}} test functions. Continue to validation? [Y/n]"_
 
 ---
 
 ## Step 6: Validation & Test Discovery
 
-**Action**:
+**Actions**:
 1. **Module Registration Check**:
-   - Verify `mod test;` in src/main.nr
-   - Verify `src/test/mod.nr` exists and is complete
+   - Verify `mod test;` in src/main.nr (line 1)
+   - Verify `src/test/mod.nr` exists
+   - Verify all test files registered in mod.nr
 
 2. **Test Discovery Check**:
-   - Run: `bun run test`
-   - Parse output: "Running N test functions"
-   - Verify N > 0
+   - Run: `npm test` or `bun run test`
+   - Parse output for "Running N test functions"
+   - Expected: N > 0 (not "Running 0 test functions")
+   - If N = 0 → Module registration issue → Report
 
 3. **Compilation Check**:
    - Verify compilation succeeds
-   - Verify tests fail with TODOs (not import errors)
+   - Tests should fail with TODOs (not import/syntax errors)
 
 **Reflection**:
 - ✓ Module registration complete?
@@ -651,76 +395,289 @@ Generate complete Aztec Noir v2.0.2 contract and test scaffolds from the IR spec
 - ✓ Compilation successful?
 - ✓ Tests fail correctly (TODOs, not syntax)?
 
-**Interactive Mode**: _"Validation results: {{N}} tests discovered, compilation {{status}}. Accept? [Y/n]"_
+**Interactive**: _"Validation: {{N}} tests discovered, compilation {{status}}. Accept? [Y/n]"_
 
 ---
 
 ## Step 7: Report & Summary
 
-**Action**:
-1. Summarize what was generated
+**Actions**:
+1. Summarize generated files
 2. Report validation results
-3. List any warnings or issues
+3. List any warnings
 4. Suggest next steps
 
 **Output Format**:
 ```
-✓ Generated src/main.nr (with mod test; declaration)
-✓ Generated src/test/mod.nr (registers {{test_file_count}} modules)
-✓ Generated src/test/utils.nr
-✓ Generated {{test_file_count}} test files:
-  - constructor_test.nr ({{n}} tests)
-  - function_name_test.nr ({{n}} tests)
+✓ Scaffolding Complete
 
-Validation Results:
+Generated:
+- src/main.nr (with mod test; declaration)
+- src/test/mod.nr (registers {{test_file_count}} modules)
+- src/test/utils.nr
+- {{test_file_count}} test files:
+  - constructor_test.nr ({{n}} tests)
+  - cast_vote_test.nr ({{n}} tests)
+  - end_vote_test.nr ({{n}} tests)
+
+Validation:
+✓ Module Registration: Complete
 ✓ Test Discovery: {{N}} tests detected
 ✓ Compilation: Success
 ✓ Tests fail correctly: TODO assertions
 
 Next Steps:
 1. Review generated scaffolds
-2. Run: bun run test (should show {{N}} failing tests)
-3. Run: /v2:implement to fill TODOs with implementations
+2. Run: npm test (should show {{N}} failing tests with TODOs)
+3. Run: /v3:implement to fill TODOs with implementations
 ```
 
-**Interactive Mode**: _"Scaffolding complete. Run /v2:implement next? [Y/n]"_
+**Interactive**: _"Scaffolding complete. Run /v3:implement next? [Y/n]"_
+
+---
+
+# Examples
+
+<examples>
+
+<example index="1">
+<scenario>Complete scaffolding with validation</scenario>
+
+<input>
+File: .claude/blueprints/PrivateVoting/PrivateVoting.aztec-spec.yaml
+Version: Detected v0.87.9 from Nargo.toml
+</input>
+
+<process>
+**Step 0**: Version Detection
+- Detected v0.87.9 ✓
+- Read reference: aztec-packages/v0.87.9/.../token_contract/main.nr ✓
+- Extracted imports: `use dep::aztec::prelude::*;` ✓
+
+**Step 1**: IR Parsing
+- Contract: PrivateVoting ✓
+- Functions: 3 (constructor, cast_vote, end_vote) ✓
+- Storage: 3 public fields ✓
+- Test guidance: Present for all functions ✓
+
+**Step 2**: File Check
+- src/main.nr: Does not exist → Generate ✓
+- src/test/: Does not exist → Generate ✓
+
+**Step 3**: Generate Contract
+- Created src/main.nr with `mod test;` at top ✓
+- Generated Storage struct with PublicMutable/PublicImmutable ✓
+- Generated 3 function signatures with TODOs ✓
+
+**Step 4**: Generate Test Infrastructure
+- Created src/test/mod.nr with registrations ✓
+- Generated utils.nr with setup() ✓
+
+**Step 5**: Generate Test Files
+- constructor_test.nr (2 tests) ✓
+- cast_vote_test.nr (3 tests) ✓
+- end_vote_test.nr (2 tests) ✓
+
+**Step 6**: Validation
+- Module registration: Complete ✓
+- Test discovery: Running 7 test functions ✓
+- Compilation: Success ✓
+- Tests fail correctly: All show TODO assertions ✓
+</process>
+
+<output>
+✓ Scaffolding Complete
+
+Generated:
+- src/main.nr (with mod test;)
+- src/test/mod.nr (registers 3 test modules)
+- src/test/utils.nr
+- 3 test files with 7 total tests
+
+Validation:
+✓ Test Discovery: 7 tests
+✓ Compilation: Success
+
+Next: /v3:implement
+</output>
+
+<reasoning>
+**Full pipeline executed**:
+- Version detection prevented import mismatches
+- Module registration ensured test discovery
+- Validation caught issues before user tries to run tests
+- Clear next step provided
+</reasoning>
+</example>
+
+<example index="2">
+<scenario>Test discovery failure caught and fixed</scenario>
+
+<initial_generation>
+Generated files but forgot to create test/mod.nr
+</initial_generation>
+
+<validation_step>
+**Step 6**: Validation
+
+1. Module Registration Check:
+   - `mod test;` in main.nr: ✓
+   - `src/test/mod.nr` exists: ✗ MISSING
+
+2. Auto-fix:
+   - Create test/mod.nr with registrations
+   - Re-run validation
+
+3. Test Discovery:
+   - Run: npm test
+   - Output: "Running 7 test functions" ✓
+   - Fixed!
+</validation_step>
+
+<output>
+⚠️ Module registration was incomplete (auto-fixed)
+
+✓ Created src/test/mod.nr
+✓ Registered 3 test modules
+✓ Test discovery now working: 7 tests detected
+</output>
+
+<reasoning>
+**Validation caught common issue**:
+- Missing test/mod.nr causes "Running 0 tests"
+- Auto-fix creates file
+- Validation re-runs and passes
+- User doesn't see broken state
+</reasoning>
+</example>
+
+<example index="3">
+<scenario>Interactive mode with user confirmation</scenario>
+
+<user_command>/v3:scaffold spec.yaml --interactive</user_command>
+
+<step0>
+AI: "Detected Aztec v0.87.9 from Nargo.toml.
+
+Using reference: aztec-packages/v0.87.9/.../token_contract/main.nr
+
+Import pattern: use dep::aztec::prelude::*;
+
+Continue? [Y/n]"
+
+User: "Y"
+</step0>
+
+<step1>
+AI: "Parsed PrivateVoting contract:
+- 3 functions (constructor, cast_vote, end_vote)
+- 3 storage fields (admin, vote_ended, tally)
+- Test guidance present for all functions
+
+Generate scaffolds? [Y/n]"
+
+User: "Y"
+</step1>
+
+<step2>
+AI: "Plan:
+- Generate src/main.nr (does not exist)
+- Generate src/test/ infrastructure (does not exist)
+- Generate 3 test files
+
+Proceed? [Y/n]"
+
+User: "Y"
+</step2>
+
+<step3>
+AI: "Generated contract with 3 functions, all with TODO comments and test guidance.
+
+Review before continuing? [Y/n]"
+
+User: "Y"
+
+[User reviews src/main.nr]
+
+User: "Looks good, continue"
+</step3>
+
+<step4>
+AI: "Generated test infrastructure:
+- test/mod.nr (registers 3 modules)
+- test/utils.nr (setup with admin account)
+
+Module registration complete? [Y/n]"
+
+User: "Y"
+</step4>
+
+<step5>
+AI: "Generated 3 test files with 7 total tests.
+
+Continue to validation? [Y/n]"
+
+User: "Y"
+</step5>
+
+<step6>
+AI: "Validation results:
+- Test Discovery: 7 tests
+- Compilation: Success
+- Tests fail correctly: TODO assertions
+
+Accept? [Y/n]"
+
+User: "Y"
+</step6>
+
+<step7>
+AI: "✓ Scaffolding complete
+
+Next: /v3:implement to fill TODOs
+
+Run /v3:implement? [Y/n]"
+</step7>
+
+<reasoning>
+**Interactive mode**:
+- Paused at each reflection step
+- User confirmed before proceeding
+- User reviewed contract after generation
+- Clear approval gates maintained
+</reasoning>
+</example>
+
+</examples>
 
 ---
 
 # Success Criteria
 
-### Generation Complete
-- [ ] BTT tree file with ASCII-only branches
-- [ ] Contract scaffold with v2.0.2 patterns (if generated)
-- [ ] **`mod test;` in src/main.nr** (CRITICAL)
+After completing scaffolding:
+
+- [ ] Contract scaffold with version-correct imports
+- [ ] **`mod test;` at top of src/main.nr** (CRITICAL)
 - [ ] **`src/test/mod.nr` exists and registers all tests** (CRITICAL)
-- [ ] Test utils with correct setup
-- [ ] Test files with TODO guidance
-
-### Validation Passed
-- [ ] **Test Discovery: N > 0** (CRITICAL - was failing before)
+- [ ] Test utils with setup function
+- [ ] Test files with TODO guidance from IR
+- [ ] **Test Discovery: N > 0** (CRITICAL - no "Running 0 tests")
 - [ ] Compilation: Success
-- [ ] Module registration: Complete
-- [ ] Tests fail with TODOs (not import/syntax errors)
-
-### User Experience
-- [ ] Clear summary with counts
-- [ ] Validation status reported
-- [ ] Next steps suggested
-- [ ] Interactive prompts if --interactive flag
+- [ ] Tests fail correctly (TODOs, not syntax errors)
+- [ ] Clear next step: `/v3:implement`
 
 ---
 
 # Important Notes
 
-**Version-Specific**: This command supports Aztec v2.0.2 ONLY. Import patterns are NOT compatible with other versions.
+**Version-Specific**: Import patterns must match Aztec version exactly. Always detect version first and use reference contract.
 
-**Test Discovery**: The module registration (mod.nr + mod test;) is CRITICAL. Without it, tests will not be discovered (shows "Running 0 tests").
+**Module Registration is CRITICAL**: Without `mod test;` + `test/mod.nr`, tests will not be discovered. This is the #1 cause of "Running 0 tests" errors.
 
-**Reflection Steps**: At each major step, verify expectations before proceeding. In interactive mode, pause for user confirmation.
+**TODO-Focused**: Generate signatures only, no implementation. Implementation happens in `/v3:implement`.
 
-**Reference First**: Always read a v2.0.2 reference contract before generating imports to ensure patterns are current.
+**Validation Before Exit**: Always run test discovery validation to catch module registration issues.
 
----
+**Quote from YAML Spec**: Reference `~/.claude/memory/YAML_SPEC.md` for IR structure, don't embed schema inline.
 
-Now, execute the scaffold generation for: **$1**
+Now, execute scaffold generation for: **$1**

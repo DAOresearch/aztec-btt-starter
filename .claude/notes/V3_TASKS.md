@@ -58,7 +58,7 @@ V3 introduces:
 - `notes` - Implementation guidance for TODO comments in scaffolds
 - `functions`
 - `flows`
-- `invariants`
+- `invariants`what
 - `external` (for cross-contract dependencies)
 - `events` (if used for event emissions)
 
